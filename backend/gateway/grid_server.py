@@ -29,7 +29,11 @@ class GridServer:
         kem = pqc.kem_keygen()
         ciphertext, gw_secret = pqc.encapsulate(kem.public_key)               # gateway side
         proof = pqc.sign(hashlib.sha256(kem.public_key + ciphertext).digest(), gateway.keypair)
-        if not pqc.verify(hashlib.sha256(kem.public_key + ciphertext).digest(), proof, gateway.cert.public_key):
+        # The backhaul key exchange is ML-KEM in EVERY crypto suite (so suites differ only on the
+        # device side). Its authentication uses whatever signature algorithm the gateway's
+        # certificate uses, which is why cert.sig_alg is passed here.
+        if not pqc.verify(hashlib.sha256(kem.public_key + ciphertext).digest(), proof,
+                          gateway.cert.public_key, gateway.cert.sig_alg):
             raise PermissionError("gateway authentication failed")
         grid_secret = pqc.decapsulate(ciphertext, kem)                       # grid side
         gateway.uplink_key = symmetric.derive_session_key(gw_secret, b"qsg-uplink")
