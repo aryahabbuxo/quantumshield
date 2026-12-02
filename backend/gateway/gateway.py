@@ -9,6 +9,9 @@ Trust model (write this in the paper):
   * Gateway-assisted mode (gateway_assisted = True): the grid server trusts the gateway, which
     is authenticated by its own ML-DSA certificate over a PQC-secured backhaul channel. The gateway
     validates devices once, remembers verified CA certificates, and devices no longer sign each reading.
+  * Batch signing (gateway_assisted + batch_sign): as assisted, but the gateway signs every batch of
+    readings with ML-DSA. The grid gets non-repudiable, auditable proof of which gateway vouched for
+    each reading, and a stolen backhaul (AES) key alone can no longer inject readings.
 """
 import hashlib
 import os
@@ -24,7 +27,7 @@ from backend.crypto.pki import Certificate, ValidationError
 
 from .cache import CertCache
 from .config import OptimizationConfig
-from .messages import CertMode, MsgType, decode, encode, pack_fields, unpack_fields
+from .messages import CertMode, MsgType, batch_digest, decode, encode, pack_fields, unpack_fields
 from .trust_store import TrustStore
 
 
@@ -53,6 +56,10 @@ class Gateway:
     # cache hit. Returns True if the certificate is revoked. Between checks the gateway relies on
     # its local revocation list, which is refreshed periodically.
     status_check: Callable[[Certificate], bool] | None = None
+    # Batch signing: readings waiting to be signed, and the last batch number sent.
+    # Readings are delivered to the grid only when a batch is signed (when it is full, or on flush()).
+    batch: list = field(default_factory=list)
+    batch_seq: int = 0
 
     def __post_init__(self):
         self.cache = CertCache(self.config.cache_ttl_s)
@@ -78,7 +85,11 @@ class Gateway:
 
         out = []
         device_id = s.device_cert.subject.encode()
-        if self.config.gateway_assisted:
+        if self.config.batching:
+            self.batch.append(pack_fields(device_id, seq_b, reading))
+            if len(self.batch) >= self.config.batch_size:
+                out.extend(self.flush())
+        elif self.config.gateway_assisted:
             out.append(self._uplink(MsgType.UPSTREAM_DATA, b"\x01", device_id, seq_b, reading, b""))
         else:
             if not s.announced_upstream:
@@ -87,6 +98,17 @@ class Gateway:
                 s.announced_upstream = True
             out.append(self._uplink(MsgType.UPSTREAM_DATA, b"\x00", device_id, seq_b, reading, device_sig))
         return out
+
+    def flush(self) -> list[bytes]:
+        """Sign every waiting reading as one batch (batch signing). Call on a timer in practice;
+        experiments call it at the end so no reading is left unsent."""
+        if not self.batch:
+            return []
+        self.batch_seq += 1
+        seq = struct.pack(">Q", self.batch_seq)
+        entries, self.batch = pack_fields(*self.batch), []
+        sig = pqc.sign(batch_digest(self.name, seq, entries), self.keypair)
+        return [self._uplink(MsgType.UPSTREAM_BATCH, self.name.encode(), seq, entries, sig)]
 
     def _uplink(self, msg_type: MsgType, *fields: bytes) -> bytes:
         return symmetric.encrypt(self.uplink_key, encode(msg_type, *fields))

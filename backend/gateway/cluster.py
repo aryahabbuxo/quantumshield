@@ -58,6 +58,10 @@ class GatewayCluster:
                 return g.on_telemetry(data)
         raise PermissionError("unknown session")
 
+    def flush(self) -> list[bytes]:
+        """Batch signing: sign the waiting readings on every healthy gateway."""
+        return [msg for g in self.gateways if g.alive for msg in g.flush()]
+
     # ------------------------------------------------------- failure control ---
     def fail(self, name: str) -> None:
         """Simulate a crash: the gateway stops answering."""

@@ -16,7 +16,9 @@ Data:
 Upstream (gateway -> grid server):
     6. UPSTREAM_SESSION  device chain, sent once per session (end-to-end mode only)
     7. UPSTREAM_DATA     reading + device signature (end-to-end) or gateway attestation (assisted)
+    8. UPSTREAM_BATCH    batch signing: N readings + one gateway ML-DSA signature over all of them
 """
+import hashlib
 import struct
 from enum import IntEnum
 
@@ -30,6 +32,7 @@ class MsgType(IntEnum):
     TELEMETRY = 6
     UPSTREAM_SESSION = 7
     UPSTREAM_DATA = 8
+    UPSTREAM_BATCH = 9      # batch signing: many readings + one gateway ML-DSA signature
 
 
 class CertMode(IntEnum):
@@ -53,6 +56,11 @@ def unpack_fields(data: bytes) -> list[bytes]:
 
 def encode(msg_type: MsgType, *fields: bytes) -> bytes:
     return bytes([msg_type]) + pack_fields(*fields)
+
+
+def batch_digest(gateway_name: str, batch_seq: bytes, entries: bytes) -> bytes:
+    """What the gateway signs for one batch: who, which batch number, and every reading in it."""
+    return hashlib.sha256(b"qsg-batch" + gateway_name.encode() + batch_seq + entries).digest()
 
 
 def decode(data: bytes, expected: MsgType | None = None) -> tuple[MsgType, list[bytes]]:
