@@ -41,9 +41,14 @@ class GridServer:
         grid_secret = pqc.decapsulate(ciphertext, kem)                       # grid side
         gateway.uplink_key = symmetric.derive_session_key(gw_secret, b"qsg-uplink")
         self.channels[gateway.name] = symmetric.derive_session_key(grid_secret, b"qsg-uplink")
+        self.gateway_certs[gateway.name] = gateway.cert
+        self.update_policy(gateway)
+
+    def update_policy(self, gateway) -> None:
+        """Record which kind of reading this gateway may send. Called at registration and when an
+        adaptive gateway changes mode (in deployment: a policy update signed with the gateway's key)."""
         cfg = gateway.config
         self.policy[gateway.name] = "batch" if cfg.batching else "assisted" if cfg.gateway_assisted else "e2e"
-        self.gateway_certs[gateway.name] = gateway.cert
 
     def _open(self, data: bytes) -> tuple[str, bytes]:
         """Find which registered gateway sent this (AES-GCM only opens with the right key)."""

@@ -68,6 +68,23 @@ def predict_handshake(cfg: OptimizationConfig, connection: str, sz: Sizes, devic
     return msgs
 
 
+AES_GCM_OVERHEAD = 12 + 16            # nonce + tag (symmetric.py)
+
+
+def predict_telemetry(cfg: OptimizationConfig, sz: Sizes, reading_bytes: int) -> int:
+    """One TELEMETRY message: session id, sequence number, AES-GCM blob, device signature (e2e only)."""
+    sig = 0 if cfg.gateway_assisted else sz.sig
+    return 1 + field(SESSION_ID) + field(8) + field(reading_bytes + AES_GCM_OVERHEAD) + field(sig)
+
+
+def predict_session(cfg: OptimizationConfig, connection: str, sz: Sizes, device_id: str,
+                    reading_bytes: int, n_readings: int) -> list[tuple[str, int]]:
+    """Every device<->gateway message of one session, in order, as (direction, bytes)."""
+    h = predict_handshake(cfg, connection, sz, device_id)
+    return ([("up", h["client_hello"]), ("down", h["server_hello"]), ("up", h["client_finish"]),
+             ("down", h["handshake_result"])] + [("up", predict_telemetry(cfg, sz, reading_bytes))] * n_readings)
+
+
 def breakdown(sz: Sizes, device_id: str = "EV_001") -> dict:
     """Where the baseline handshake's bytes go (for the 'certificates dominate' slide)."""
     total = predict_handshake(OptimizationConfig(), "first", sz, device_id)["total"]
