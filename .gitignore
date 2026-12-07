@@ -4,3 +4,5 @@ __pycache__/
 _oqs/
 results/*.csv
 results/*.png
+results/netem/
+venv/

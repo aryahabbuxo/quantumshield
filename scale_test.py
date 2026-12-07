@@ -5,7 +5,8 @@ Run with:   python scale_test.py                      (all sizes; several minute
 
 Each device connects `--rounds` times (first connection + repeats), sending one reading each time.
 Compares the PQC baseline with all three optimizations combined.
-Writes every session to results/scale_results.csv.
+Writes every session to results/scale_results.csv, then draws results/scale_chart.png and
+results/scale_summary.csv (see scale_chart.py). Use --no-chart to skip the chart.
 """
 import argparse
 import asyncio
@@ -24,7 +25,7 @@ def p95(xs):
     return xs[min(len(xs) - 1, int(0.95 * len(xs)))]
 
 
-async def main(counts, rounds):
+async def main(counts, rounds, chart=True):
     rows = []
     head = (f"{'preset':18}{'config':22}{'devices':>8}{'sessions':>9}{'ok %':>7}{'mean ms':>10}{'p95 ms':>10}"
             f"{'retx/sess':>10}{'wire KB/sess':>13}{'wall s':>8}")
@@ -48,11 +49,16 @@ async def main(counts, rounds):
         w.writeheader()
         w.writerows(rows)
     print(f"\n{len(rows)} sessions written to results/scale_results.csv")
+    if chart:
+        from scale_chart import make_chart
+        make_chart()
+        print("chart written to results/scale_chart.png, table to results/scale_summary.csv")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--counts", type=int, nargs="+", default=[1, 10, 100, 1000])
     ap.add_argument("--rounds", type=int, default=3)
+    ap.add_argument("--no-chart", action="store_true", help="only write the CSV")
     a = ap.parse_args()
-    asyncio.run(main(a.counts, a.rounds))
+    asyncio.run(main(a.counts, a.rounds, chart=not a.no_chart))

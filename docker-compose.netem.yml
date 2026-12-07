@@ -1,0 +1,28 @@
+# Two containers for validating the network model against real TCP under Linux tc netem (task B3).
+# Run through:  python -m backend.network.validate.run_validation      (see docs/NETEM_VALIDATION.md)
+# Separate from the main docker-compose.yml so it cannot break the dashboard setup.
+x-peer: &peer
+  build:
+    context: .
+    dockerfile: docker/netem/Dockerfile
+  cap_add: [NET_ADMIN]                      # needed for tc and ip link
+  sysctls:
+    net.ipv4.tcp_timestamps: 0              # the model assumes 40 B headers, no TCP timestamp option
+    net.ipv4.tcp_no_metrics_save: 1         # every run starts from a fresh TCP state
+  volumes:
+    - ./results:/results
+    - ./backend/network/validate/peer.py:/app/peer.py:ro
+  networks: [netem]
+
+services:
+  server:
+    <<: *peer
+    command: python /app/peer.py server --port 9000 --traces /results/netem/traces
+  client:
+    <<: *peer
+    command: sleep infinity
+    depends_on: [server]
+
+networks:
+  netem:
+    driver: bridge
