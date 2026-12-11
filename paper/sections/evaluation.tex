@@ -105,7 +105,7 @@ ML-DSA-44 exceeds it by 2.3\KB. Post-quantum Plug \& Charge therefore needs eith
 mechanism such as caching that avoids sending the leaf.
 
 \subsection{Optimizations}
-Table~\ref{tab:ablation} reports session traffic for all eight combinations (100 trials each, 5
+Table~\ref{tab:ablation} reports session traffic for all ten configurations (100 trials each, 5
 readings per session, 95\% CI below $\pm$25\B{} in every cell). Chain optimization alone removes the
 intermediate certificate (14.9\%); caching saves 22.4\% on repeat connections; gateway-assisted
 validation saves 61.2\% by removing per-reading device signatures and the upstream certificate chain.
@@ -129,8 +129,8 @@ Cache + chain & 60,921 & 14.9\% & 55,610 & 22.4\% \\
 Cache + assisted & 27,790 & 61.2\% & 17,132 & 76.1\% \\
 Chain + assisted & 22,443 & 68.7\% & 22,443 & 68.7\% \\
 \textbf{All three} & \textbf{22,443} & \textbf{68.7\%} & \textbf{17,132} & \textbf{76.1\%} \\
-Assisted + batch & 26,434 & 63.1\% & 32,174 & 55.1\% \\
-Combined + batch & 21,087 & 70.6\% & 21,516 & 70.0\% \\
+Assisted + batch & 30,988 & 56.7\% & 30,988 & 56.7\% \\
+Combined + batch & 25,641 & 64.2\% & 20,329 & 71.6\% \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -154,17 +154,17 @@ Network & Config & Time (ms) & p95 (ms) & Packets & Retx \\
 \midrule
 \multirow{4}{*}{Urban 5G} & Baseline & 145.3 $\pm$ 14.5 & 321 & 58 & 0.15 \\
  & Optimized & 130.9 $\pm$ 12.6 & 313 & 23 & 0.09 \\
- & Combined + batch & 126.6 $\pm$ 11.3 & 303 & 22 & 0.09 \\
+ & Combined + batch & 125.6 $\pm$ 11.3 & 302 & 18 & 0.09 \\
  & Adaptive (L0) & 142.6 $\pm$ 13.9 & 315 & 50 & 0.14 \\
 \midrule
 \multirow{4}{*}{Highway 4G} & Baseline & 417.2 $\pm$ 26.8 & 629 & 58 & 0.35 \\
  & Optimized & 367.1 $\pm$ 16.8 & 543 & 23 & 0.18 \\
- & Combined + batch & 362.7 $\pm$ 16.6 & 544 & 22 & 0.18 \\
+ & Combined + batch & 361.7 $\pm$ 16.6 & 543 & 18 & 0.18 \\
  & Adaptive (L0) & 393.7 $\pm$ 18.9 & 571 & 50 & 0.25 \\
 \midrule
-\multirow{4}{*}{Rural 2G} & Baseline & 7,116 $\pm$ 194 & 8,750 & 108 & 4.10 \\
+\multirow{4}{*}{Rural 2G} & Baseline & 7,116 $\pm$ 194 & 8,751 & 108 & 4.10 \\
  & Optimized & \textbf{3,718 $\pm$ 110} & 4,761 & 40 & 1.67 \\
- & Combined + batch & 3,721 $\pm$ 103 & 4,652 & 39 & 1.72 \\
+ & Combined + batch & 3,720 $\pm$ 103 & 4,651 & 35 & 1.72 \\
  & Adaptive (L3) & 3,877 $\pm$ 181 & 5,370 & 42 & 1.85 \\
 \bottomrule
 \end{tabular}

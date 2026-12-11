@@ -83,6 +83,13 @@ def generate_sample_telemetry(device_id: str, reading_idx: int) -> bytes:
     return json.dumps(data).encode("utf-8")
 
 
+def _flush_batch(tb, rec: SessionRecord) -> None:
+    """Batch signing: sign this session's leftover readings now and charge the batch to this session."""
+    for up in tb.gateway.flush():
+        tb.grid.receive(up)
+        rec.bytes_upstream += len(up)
+
+
 def run_single_config_benchmark(config: OptimizationConfig,
                                 preset: NetworkPreset | None = None,
                                 trials: int = 100,
@@ -104,6 +111,7 @@ def run_single_config_benchmark(config: OptimizationConfig,
         # Session 1: First connection
         link1 = EmulatedLink(preset=preset, seed=2 * trial_idx) if preset else None  # new loss pattern per trial
         rec1 = run_session(dev, tb.gateway, tb.grid, telemetry_readings, connection="first", link=link1)
+        _flush_batch(tb, rec1)
         if suite != "pqc":
             rec1.config = f"{config.name} [{suite}]"
         records.append(rec1)
@@ -111,12 +119,10 @@ def run_single_config_benchmark(config: OptimizationConfig,
         # Session 2: Repeat connection
         link2 = EmulatedLink(preset=preset, seed=2 * trial_idx + 1) if preset else None
         rec2 = run_session(dev, tb.gateway, tb.grid, telemetry_readings, connection="repeat", link=link2)
+        _flush_batch(tb, rec2)
         if suite != "pqc":
             rec2.config = f"{config.name} [{suite}]"
         records.append(rec2)
-
-        for up in tb.gateway.flush():
-            tb.grid.receive(up)
 
     return records
 
