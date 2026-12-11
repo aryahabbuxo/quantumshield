@@ -19,9 +19,15 @@ const context = await browser.newContext({
 })
 const page = await context.newPage()
 
-// 1. Known starting state: simulation stopped, so pressing play starts a fresh run.
-try { await page.request.post(`${URL}/api/stop`) }
-catch (e) { console.warn('Could not reach the dashboard at', URL, '-', e.message) }
+// 1. Known starting state: all three optimizations OFF and the simulation stopped.
+// A fresh server starts with every switch ON, so without this the optimization scenes below would
+// turn them OFF while the captions say they are being turned on.
+try {
+  const cur = await (await page.request.get(`${URL}/api/state`)).json()
+  const body = { ...cur.settings, cache: false, chain_opt: false, gateway_assisted: false }
+  await page.request.post(`${URL}/api/start`, { data: body })   // saves the settings (and starts a run)
+  await page.request.post(`${URL}/api/stop`)                      // settings are kept; play starts fresh
+} catch (e) { console.warn('Could not reach the dashboard at', URL, '-', e.message) }
 
 await page.goto(URL)
 await page.getByText('Live', { exact: true }).waitFor({ timeout: 30000 }).catch(() => console.warn('WARN: never saw "Live"'))
@@ -72,14 +78,15 @@ await step('xray', async () => {
 await wait(6)
 
 // ---- Scene 4: optimizations ----
-for (const [label, msg] of [
-  ['Certificate caching', 'Optimization 1: certificate caching. Returning devices send a fingerprint, not their certificates'],
-  ['Chain-transmission optimization', 'Optimization 2: skip CA certificates the gateway already trusts'],
-  ['Gateway-assisted validation', 'Optimization 3: gateway-assisted validation. All three combined'],
+for (const [label, id, msg] of [
+  ['Certificate caching', 'opt_cache', 'Optimization 1: certificate caching. Returning devices send a fingerprint, not their certificates'],
+  ['Chain-transmission optimization', 'opt_chain', 'Optimization 2: skip CA certificates the gateway already trusts'],
+  ['Gateway-assisted validation', 'opt_assisted', 'Optimization 3: gateway-assisted validation. All three combined'],
 ]) {
   await step(label, async () => {
     await caption(msg)
-    await click(page.getByText(label, { exact: true }))
+    // Only click if the switch is currently OFF, so a click can never turn an optimization off.
+    if (!(await page.locator(`#${id}`).isChecked())) await click(page.getByText(label, { exact: true }))
     await wait(1.5)
     await click(page.locator('#start'))
     await waitIdle()
