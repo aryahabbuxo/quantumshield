@@ -1,4 +1,4 @@
-.venv/
+﻿.venv/
 __pycache__/
 .pytest_cache/
 _oqs/
@@ -7,3 +7,5 @@ results/*.png
 
 demo/node_modules/
 demo/out/
+results/netem/
+venv/

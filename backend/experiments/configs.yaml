@@ -43,25 +43,27 @@ configurations:
     chain_opt: true
     gateway_assisted: true
 
-network_presets:            # single source of truth: backend/network/presets.py (assumptions, cite before paper)
+network_presets:            # MIRROR of backend/network/presets.py (single source of truth, every value cited there).
+                            # tests/test_network_presets.py fails if this block and presets.py disagree.
+                            # Sources and links: docs/NETWORK_PRESETS.md (python -m backend.network.export_presets)
   - name: "Urban 5G"
-    bandwidth_bps: 100000000    # 100 Mbps
-    rtt_s: 0.020                # 20 ms
-    loss_rate: 0.001            # 0.1%
-    mtu: 1500
-    jitter_s: 0.005
+    bandwidth_bps: 176000000    # 176 Mbps  Opensignal India Nov 2026, Airtel 5G download 176.4 Mbps
+    rtt_s: 0.020                # 20 ms     TRAI IDT 50th-percentile latency 11.7-26.5 ms (limit 75 ms)
+    loss_rate: 0.004            # 0.4 %     TRAI IDT Maharashtra Jan 2025 ping loss, median of Airtel/Jio/Vi
+    mtu: 1500                   #           RFC 894
+    jitter_s: 0.005             # 5 ms      TRAI IDT RTP jitter 3.9-8.5 ms
   - name: "Highway 4G"
-    bandwidth_bps: 15000000     # 15 Mbps
-    rtt_s: 0.060                # 60 ms
-    loss_rate: 0.01             # 1%
-    mtu: 1500
-    jitter_s: 0.020
+    bandwidth_bps: 15000000     # 15 Mbps   TRAI IDT NH-148 May 2026, declared typical download (Jio, Vi)
+    rtt_s: 0.060                # 60 ms     TRAI IDT Assam Apr 2026, 48.5-58.8 ms (limit 75 ms)
+    loss_rate: 0.01             # 1 %       upper end of TRAI IDT private-operator loss; TRAI limit 2 %
+    mtu: 1500                   #           RFC 894
+    jitter_s: 0.0135            # 13.5 ms   TRAI IDT RTP jitter, highest of four operators
   - name: "Rural 2G (lossy)"
-    bandwidth_bps: 100000       # 100 kbps
-    rtt_s: 0.300                # 300 ms
-    loss_rate: 0.05             # 5%
-    mtu: 576
-    jitter_s: 0.080
+    bandwidth_bps: 100000       # 100 kbps  2 EDGE timeslots x ~50 kbps (Rysavy 2006; Sauter)
+    rtt_s: 0.300                # 300 ms    EDGE after 3GPP Release 4 (Rysavy 2006)
+    loss_rate: 0.05             # 5 %       TRAI IDT BSNL downlink loss 4.7-6.8 %; TRAI limit 2 %
+    mtu: 576                    #           RFC 791 section 3.1
+    jitter_s: 0.080             # 80 ms     ASSUMPTION (no published figure found)
 
 outputs:
   results_dir: "results"
