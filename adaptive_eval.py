@@ -4,9 +4,10 @@ adaptive_eval.py — does the adaptive gateway (C2) beat every fixed configurati
 Experiment 1, mixed fleet: three substation sites (Urban 5G, Highway 4G, Rural 2G), 20 devices
 each, the same 5-second p95 session-time budget everywhere. Each strategy runs all three sites.
 Experiment 2, changing conditions: a highway site whose coverage falls back to 2G for a while.
+Experiment 3, link estimation: how accurately the gateway measures each network from ordinary traffic.
 
 Run:  python adaptive_eval.py
-  ->  results/adaptive_eval.csv, results/adaptive_timeline.csv, results/adaptive_timeline.png
+  ->  results/adaptive_eval.csv, results/adaptive_timeline.{csv,png}, results/adaptive_estimator.csv
 """
 import csv
 import statistics as st
@@ -128,7 +129,45 @@ def experiment_degradation():
           + ", ".join(f"round {r} -> {lv}" for r, lv in switches))
 
 
+def experiment_estimator():
+    """How accurately does the gateway estimate its link from ordinary traffic? (3 rounds, 20 devices)"""
+    rows = []
+    for k, site in enumerate(SITES):
+        tb = build_testbed(LEVELS[0].config, n_devices=DEVICES)
+        ctl = AdaptiveGateway(tb.gateway, tb.devices, tb.grid, budget_s=BUDGET_S, readings=READINGS,
+                              reading_bytes=len(READING))
+        true = get_preset(site)
+        for r in range(3):
+            for i, dev in enumerate(tb.devices):
+                link = EmulatedLink(true, seed=20000 * (k + 1) + 1000 * r + i)
+                run_session(dev, tb.gateway, tb.grid, [READING] * READINGS, "first" if r == 0 else "repeat",
+                            link=link)
+                ctl.observe(link)
+        e = ctl.estimator
+        rows.append({"network": true.name,
+                     "rtt_ms_true": round(true.rtt_s * 1000, 1), "rtt_ms_est": round(e.rtt_s * 1000, 1),
+                     "bandwidth_mbps_true": true.bandwidth_bps / 1e6,
+                     "bandwidth_mbps_est": round(e.bandwidth_bps / 1e6, 3),
+                     "loss_pct_true": round(true.loss_rate * 100, 2), "loss_pct_est": round(e.loss_rate * 100, 2),
+                     "mtu_true": true.mtu, "mtu_est": e.mtu, "chosen_level": ctl.level.name})
+    with open(OUT / "adaptive_estimator.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=rows[0].keys())
+        w.writeheader()
+        w.writerows(rows)
+    print("\nLink estimation from ordinary traffic (60 sessions per site): estimated (true)\n")
+    print(f"{'network':<20}{'RTT ms':>18}{'bandwidth Mbps':>24}{'loss %':>16}{'MTU':>14}   chosen level")
+    for r in rows:
+        print(f"{r['network']:<20}{r['rtt_ms_est']:>9} ({r['rtt_ms_true']:>5}){r['bandwidth_mbps_est']:>14} "
+              f"({r['bandwidth_mbps_true']:>6}){r['loss_pct_est']:>8} ({r['loss_pct_true']:>4})"
+              f"{r['mtu_est']:>7} ({r['mtu_true']:>4})   {r['chosen_level']}")
+    print("Bandwidth on 5G/4G is not resolvable (transmission time is below the jitter); "
+          "it does not affect the choice there.")
+    return rows
+
+
 if __name__ == "__main__":
     experiment_mixed_fleet()
     experiment_degradation()
-    print(f"\nSaved results/adaptive_eval.csv, results/adaptive_timeline.csv, results/adaptive_timeline.png\n")
+    experiment_estimator()
+    print(f"\nSaved results/adaptive_eval.csv, results/adaptive_timeline.csv, results/adaptive_timeline.png, "
+          f"results/adaptive_estimator.csv\n")

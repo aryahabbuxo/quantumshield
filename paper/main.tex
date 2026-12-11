@@ -1,0 +1,100 @@
+% QuantumShield Grid -- full paper (IEEE conference format).
+% Every number in this paper is produced by a script in the repository; see the comment at the top
+% of each section for the script and the CSV it comes from.
+% Compile on Overleaf: zip the paper/ folder -> New Project -> Upload Project (pdfLaTeX + BibTeX).
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\newcommand{\KB}{\,KB}
+\newcommand{\B}{\,B}
+
+\begin{document}
+
+\title{QuantumShield Grid: Adaptive, Measurement-Validated\\Post-Quantum Security for Clean-Energy Device Networks}
+
+\author{
+\IEEEauthorblockN{Author One, Author Two, Author Three, Author Four, Author Five}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+RV College of Engineering, Bengaluru, India\\
+\{author1, author2\}@rvce.edu.in}
+}
+
+\maketitle
+
+\begin{abstract}
+EV chargers, solar inverters and batteries are joining the grid with service lives that outlast the
+expected arrival of cryptographically relevant quantum computers, yet many of them sit on slow, lossy
+cellular links. NIST's ML-KEM and ML-DSA standards remove the quantum threat but enlarge the
+handshake: we measure 25.06\KB{} for a mutually authenticated ML-KEM-768/ML-DSA-65 session
+establishment, 25$\times$ the 1.00\KB{} of an X25519/ECDSA equivalent, and show analytically and
+byte-exactly that 63.9\% of it is certificates rather than key exchange. We present QuantumShield
+Grid, a gateway architecture and open testbed that (i) composes certificate caching, chain-transmission
+optimization and gateway-assisted validation, cutting session traffic by 76.1\% and Rural~2G session
+time by 47.8\%; (ii) introduces \emph{gateway batch signing}, which restores proof of origin for every
+reading at 93\% less upstream traffic than per-reading device signatures and closes a stolen-backhaul-key
+injection path we identified; and (iii) introduces an \emph{adaptive gateway} that estimates its link
+from ordinary traffic and selects the strongest trust configuration that meets a session-time budget.
+On a mixed 5G/4G/2G fleet the adaptive gateway meets the budget as often as the best fixed configuration
+(98.8\%) while keeping device-signed readings on 66.7\% of traffic and cutting mean revocation exposure
+from 60 to 20 minutes, a combination no fixed configuration achieves. Network parameters are taken from
+TRAI drive tests and standards, and the packet-level model is validated against real TCP under Linux
+\texttt{tc netem} to within 9\% on all three networks. All 84 applicable attack runs across eight
+configurations are blocked, and 1,000-device fleets complete 100\% of sessions.
+\end{abstract}
+
+\begin{IEEEkeywords}
+post-quantum cryptography, ML-KEM, ML-DSA, smart grid, EV charging, IoT gateway, certificate caching,
+adaptive security, batch signing, network emulation
+\end{IEEEkeywords}
+
+\section{Introduction}\label{sec:intro}
+\input{sections/intro}
+
+\section{Background and Related Work}\label{sec:related}
+\input{sections/related}
+
+\section{System and Threat Model}\label{sec:model}
+\input{sections/model}
+
+\section{The QuantumShield Protocol}\label{sec:protocol}
+\input{sections/protocol}
+
+\section{Overhead Optimizations}\label{sec:opt}
+\input{sections/optimizations}
+
+\section{Gateway Batch Signing}\label{sec:batch}
+\input{sections/batch}
+
+\section{Adaptive Gateway}\label{sec:adaptive}
+\input{sections/adaptive}
+
+\section{Implementation and Methodology}\label{sec:method}
+\input{sections/method}
+
+\section{Evaluation}\label{sec:eval}
+\input{sections/evaluation}
+
+\section{Discussion and Limitations}\label{sec:discussion}
+\input{sections/discussion}
+
+\section{Conclusion}\label{sec:conclusion}
+\input{sections/conclusion}
+
+\section*{Artifact Availability}
+The testbed, experiment scripts and every CSV behind the tables and figures are available at
+\url{https://github.com/aryahabbuxo/quantumshield}. All results regenerate with one command per
+experiment; seeds are fixed.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

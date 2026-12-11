@@ -1,0 +1,52 @@
+% Owner: D (drafted from docs/PAPER_SECTIONS.md), extended with Phase 3 contributions.
+India's power system is becoming a network of small, connected energy assets. EV chargers, rooftop
+solar inverters and battery storage units report power, state of charge and status to operators many
+times an hour, and the operators act on those readings. The readings are protected today by RSA and
+elliptic-curve cryptography, both of which a large quantum computer running Shor's algorithm would
+break~\cite{shor1997}. Because an adversary can record traffic now and decrypt it later, and because
+energy assets stay in service for a decade or more, the migration deadline is set by the asset lifetime
+plus the data's sensitivity, not by the date such a computer appears~\cite{mosca2018,cisa2023}.
+
+NIST standardized ML-KEM for key establishment and ML-DSA for signatures in 2024~\cite{fips203,fips204}.
+The standards solve the cryptographic problem but create a communication one. An ML-KEM-768 public key
+is 1,184\B{} and an ML-DSA-65 signature 3,309\B, against 32\B{} and about 70\B{} for X25519 and ECDSA
+P-256. A certificate carrying an ML-DSA-65 key and signature is about 5.3\KB, more than three times the
+1,600-byte certificate limit reported for ISO~15118-20~\cite{carroll2024}. Fixed-line and urban 5G links
+absorb this easily. The highway corridors and rural feeders where many chargers and solar pumps are
+installed do not: on a lossy 2G/EDGE link with a 576-byte MTU, a single post-quantum session needs over
+100 packets and several seconds.
+
+This paper asks how clean-energy device networks can adopt NIST post-quantum cryptography without the
+overhead making them slow or unreliable on weak links, and without quietly giving up the security the
+migration is meant to provide. We answer it with QuantumShield Grid, a gateway architecture and an
+open, reproducible testbed in which every handshake runs real ML-KEM-768 and ML-DSA-65 through
+liboqs~\cite{liboqs}, every byte is counted, and the network model is checked against real TCP.
+
+\textbf{Contributions.}
+\begin{enumerate}
+\item \emph{A measured decomposition of post-quantum overhead} for mutually authenticated device
+sessions, validated byte-exactly against an analytical model: certificates account for 63.9\% of the
+handshake, signatures 26.4\% and key exchange 9.1\%. We compare against classical and hybrid suites,
+all NIST parameter sets, and real DER-encoded X.509 chains (Sections~\ref{sec:protocol},~\ref{sec:eval}).
+\item \emph{Three composable gateway optimizations} (certificate caching, chain-transmission
+optimization and gateway-assisted validation) with explicit revocation semantics and failover, cutting
+session traffic by 76.1\% and Rural~2G session time by 47.8\% while blocking every attack in an
+11-attack suite (Section~\ref{sec:opt}).
+\item \emph{Gateway batch signing}, a trust mode between end-to-end and gateway-assisted operation that
+gives the grid verifiable proof of origin for every reading at 93\% less upstream traffic than
+per-reading device signatures, together with a per-gateway trust policy that closes a stolen-backhaul-key
+injection path present in the naive design (Section~\ref{sec:batch}).
+\item \emph{An adaptive gateway} that estimates its device link from ordinary traffic, predicts the
+session time of every trust configuration with the validated size and network models, and selects the
+most secure configuration that meets an operator budget. Unlike prior adaptive post-quantum schemes, it
+adapts \emph{where trust lives} rather than which algorithm runs, and accounts for the security cost of
+each choice (Section~\ref{sec:adaptive}).
+\item \emph{A validated evaluation methodology}: network parameters cited to TRAI drive tests,
+regulations and standards; a packet-level model validated against real TCP under \texttt{tc netem} to
+within 9\%; and 1-to-1,000-device scaling with real cryptography (Sections~\ref{sec:method},~\ref{sec:eval}).
+\end{enumerate}
+
+Section~\ref{sec:related} reviews related work. Section~\ref{sec:model} states the system and threat
+model, and Sections~\ref{sec:protocol}--\ref{sec:adaptive} present the protocol, optimizations, batch
+signing and the adaptive gateway. Section~\ref{sec:method} describes the implementation and methodology,
+Section~\ref{sec:eval} the results, and Section~\ref{sec:discussion} the limitations.

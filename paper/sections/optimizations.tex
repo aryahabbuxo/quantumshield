@@ -1,0 +1,46 @@
+% Owner: C. Sources: backend/gateway/{cache,client,gateway,trust_store,cluster}.py, cache_tradeoff.py.
+The analytical decomposition in Section~\ref{sec:eval-validation} shows that certificates are 63.9\% of
+the baseline handshake. All three optimizations therefore target certificate handling. None of them
+skips a security check; each removes redundant transmission or repeated work.
+
+\subsection{Certificate Caching}
+After a full validation succeeds, the gateway stores the device certificate under its 32-byte SHA-256
+fingerprint. A returning device sends only the fingerprint (Table~\ref{tab:messages}: an 88-byte
+\texttt{CLIENT\_HELLO} instead of 10,745\B). A cache entry expires at
+\begin{equation}
+t_{\mathrm{exp}} = \min\left(t_{\mathrm{notAfter}},\; t_{\mathrm{validated}} + \mathrm{TTL}\right),
+\end{equation}
+and every lookup re-checks the revocation list, so a revoked or expired certificate is never served
+from the cache. A cache hit does not authenticate the device: it must still sign the fresh transcript
+(invariant I1), so a stolen fingerprint is useless without the private key. On a miss (expired entry,
+gateway restart, or failover to a gateway that lacks the entry) the gateway answers
+\texttt{CERT\_REQUIRED} and the device resends its certificate, costing one extra round trip but never a
+failed session.
+
+\textbf{Revocation semantics.} A gateway learns of revocations in two ways: a live status check
+(OCSP-style, a request plus a CA-signed ML-DSA response) on every full validation, and a periodic
+revocation-list refresh. A cache hit skips the live check, which is precisely what makes it cheap and
+where exposure comes from: a device revoked between two refreshes can still reconnect from the cache
+until its entry expires. The TTL therefore trades bytes against \emph{revocation exposure}, the time from
+revocation until the gateway first rejects the device. We measure this trade-off in
+Section~\ref{sec:eval-revocation}.
+
+\subsection{Chain-Transmission Optimization}
+Gateways are provisioned with the intermediate CA certificates of their region. A device then sends
+only its leaf certificate, and the gateway completes the path from its trust store. Full path validation
+still runs. If the device's issuer is unknown to the gateway (for example a newly added intermediate),
+the gateway answers \texttt{CERT\_REQUIRED} with reason \emph{unknown intermediate} and the device
+resends the full chain, which is then validated normally.
+
+\subsection{Gateway-Assisted Validation}
+In assisted mode the gateway remembers which CA certificates it has already verified, so repeated
+validations of the same intermediate skip a redundant signature verification, and devices no longer
+sign each reading: readings reach the grid as gateway-attested data over the authenticated backhaul.
+This changes the trust model (the grid trusts the gateway), which we state explicitly and later refine
+with batch signing (Section~\ref{sec:batch}).
+
+\subsection{Gateway Failover}
+Gateways run as a primary/backup cluster. When the primary fails, devices reconnect to the backup with a
+fresh handshake; session keys are never shared between gateways. Cached certificates, which contain only
+public data, are replicated to the backup when they are added, so reconnecting devices still hit the
+cache, and a revocation applied to one gateway is applied cluster-wide.

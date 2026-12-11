@@ -1,0 +1,95 @@
+% Owners: B (devices, network model, presets, netem harness), D (benchmark, metrics), all.
+\subsection{Testbed}
+QuantumShield Grid is implemented in Python~3.12. Post-quantum primitives come from liboqs~0.16 through
+liboqs-python~\cite{liboqs}, classical primitives and AES-GCM/HKDF from the \texttt{cryptography} library,
+and concurrent fleets run on \texttt{asyncio}. The repository contains 287 automated tests covering
+cryptographic correctness, every optimization, failover, batch signing, the adaptive controller, the
+network model, the netem harness and every attack in every configuration. A FastAPI dashboard
+visualizes a live fleet over Bengaluru for demonstration but is not used for measurement.
+
+\subsection{Device Simulators}
+Devices are generated with a fixed seed in a 40/35/25 mix of EV chargers, solar inverters and batteries
+at locations around Bengaluru. Their telemetry follows simple physical models built on standard ratings:
+chargers at 7.4, 11 or 22\,kW with a constant-current/constant-voltage taper above 80\% state of charge,
+solar output following the daily irradiance curve with cloud variation, and batteries charging at midday
+and discharging into the evening peak, all on a 230\,V supply. A reading is a few tens of bytes, so the
+telemetry model affects message sizes only marginally; it exists so that real data is encrypted, signed
+and forwarded.
+
+\subsection{Packet-Level Network Model}\label{sec:method-network}
+Every protocol message is passed through a link model instead of a real network, so that runs are
+fast, reproducible and identical across configurations. A message of $b$ bytes is fragmented into
+$\lceil b / (\mathrm{MTU} - 40) \rceil$ packets with 40-byte IP/TCP headers. Transmission takes
+$8w/B$ seconds for $w$ wire bytes. Each packet is lost independently with probability $p$; only lost
+packets are resent, after a retransmission timeout $\mathrm{RTO} = \max(0.2\,\mathrm{s},
+1.5\,\mathrm{RTT})$ that doubles every round, and a message still lost after 8 rounds fails the session.
+Delivery adds $\mathrm{RTT}/2$ plus half-normal jitter. The model omits TCP connection setup, slow start,
+congestion control and ACK loss; Section~\ref{sec:eval-netem} measures the effect of these omissions
+against real TCP.
+
+\subsection{Network Presets}
+Table~\ref{tab:presets} lists the three access-link presets. Every value is taken from a published source
+and labelled by evidence type in the repository: TRAI independent drive tests for latency, loss and
+jitter~\cite{trai_idt_mh,trai_idt_assam}, the TRAI QoS regulations for regulatory ceilings~\cite{trai_qos},
+Opensignal's India report for 5G throughput~\cite{opensignal2026}, operators' declared highway throughput
+reported in a TRAI national-highway drive test~\cite{trai_idt_nh148}, and EDGE references for 2G rates
+and round-trip times~\cite{rysavy2006}. Rural~2G is deliberately a stress case: its 5\% loss lies at the
+low end of the weakest operator's measured downlink loss and is 2.5$\times$ the 2\% regulatory ceiling.
+
+\begin{table}[t]
+\centering
+\caption{Access-link presets (all values cited; see text)}
+\label{tab:presets}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrr}
+\toprule
+Preset & Bandwidth & RTT & Loss & Jitter & MTU \\
+\midrule
+Urban 5G & 176\,Mbps & 20\,ms & 0.4\% & 5\,ms & 1500 \\
+Highway 4G & 15\,Mbps & 60\,ms & 1.0\% & 13.5\,ms & 1500 \\
+Rural 2G (lossy) & 100\,kbps & 300\,ms & 5.0\% & 80\,ms & 576 \\
+Backhaul fibre & 1\,Gbps & 2\,ms & 0\% & 0 & 1500 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Validation Against Real TCP}
+To test the model, two Docker containers replay the recorded handshake messages over real TCP with Linux
+\texttt{tc netem} applying each preset's delay, jitter, loss, rate and MTU on both interfaces (TCP
+timestamps disabled so segments carry 40-byte headers, segmentation offloads disabled). Each handshake is
+replayed 100 times on 5G and 4G and 50 times on 2G, timed from the first byte sent to the last byte
+received, and compared with 5,000 model runs of the same message sizes. A no-netem calibration run
+measures the harness floor (below 1\,ms).
+
+\subsection{Experiments and Statistics}
+Table~\ref{tab:experiments} lists the experiments. Unless stated otherwise, each configuration runs
+100 independent trials with per-trial seeds, separately for first connections (cold cache) and repeat
+connections (warm cache), with 5 readings per session. We report means with 95\% confidence intervals
+($\bar{x} \pm 1.96\,s/\sqrt{n}$), medians and 95th percentiles, and reductions relative to the baseline,
+$\Delta = (\bar{x}_{\mathrm{base}} - \bar{x}_{\mathrm{opt}}) / \bar{x}_{\mathrm{base}}$. All numbers in
+this paper are produced by scripts and written to CSV; none is entered by hand.
+
+\begin{table}[t]
+\centering
+\caption{Experiments (each is one script in the repository)}
+\label{tab:experiments}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lp{5.3cm}}
+\toprule
+Experiment & Design \\
+\midrule
+Byte validation & 5 configs $\times$ first/repeat, measured vs analytical \\
+Suite baselines & classical, PQC, hybrid; 100 trials; 88 attack runs per suite \\
+Parameter sweep & ML-KEM-512/768/1024 $\times$ ML-DSA-44/65/87 \\
+X.509 sizes & DER chains, 2 extension profiles, vs.\ custom format \\
+Main benchmark & 8 configs $\times$ 100 trials direct; baseline and combined on 3 networks; 88 attack runs \\
+Readings sweep & 1, 5, 20, 100 readings per session \\
+Cache lifetime & 7 TTLs, 7 simulated days, 12 revocation times \\
+Failover & primary crash, 9 devices, replication on/off \\
+Scale & 1--1,000 devices $\times$ 3 networks, 19,998 sessions \\
+Netem validation & 9 cases, real TCP vs model \\
+Batch signing & 40 devices $\times$ 5 readings, $N \in \{1,\dots,100\}$ \\
+Adaptive gateway & 3 sites $\times$ 20 devices, 7 strategies; 2G outage \\
+\bottomrule
+\end{tabular}
+\end{table}

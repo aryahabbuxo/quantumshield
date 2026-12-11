@@ -1,0 +1,75 @@
+% Owners: C (architecture, trust modes) and D (threat model, invariants).
+\subsection{Architecture}
+QuantumShield Grid has three tiers (Fig.~\ref{fig:arch}). \emph{Field devices} (EV chargers, solar
+inverters and battery units) hold an ML-DSA key pair and a device certificate, and reach a
+\emph{substation gateway} over a cellular access link (Urban 5G, Highway 4G or Rural 2G). Gateways run
+as a primary/backup cluster, validate devices, terminate their sessions and forward readings over a
+fibre \emph{backhaul} to the \emph{grid server}, which stores readings for operation and billing. A
+certificate authority (CA) hierarchy, Root~$\rightarrow$~Intermediate~$\rightarrow$~Device, issues all
+certificates and publishes revocations.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize, node distance=4mm,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, inner sep=3pt},
+  dev/.style={box, minimum width=15mm},
+  link/.style={-{Stealth[length=2mm]}, thick}]
+\node[dev] (ev) {EV\\charger};
+\node[dev, below=2mm of ev] (pv) {Solar\\inverter};
+\node[dev, below=2mm of pv] (bat) {Battery\\unit};
+\node[box, right=13mm of pv, minimum width=20mm, minimum height=24mm, fill=blue!6] (gw)
+  {\textbf{Gateway}\\[1pt]trust store\\cert cache\\validation\\batch signer\\adaptive ctl.};
+\node[box, below=2mm of gw, minimum width=20mm, dashed] (gw2) {Backup\\gateway};
+\node[box, right=10mm of gw, minimum width=15mm, minimum height=14mm] (grid) {Grid\\server\\(policy,\\audit log)};
+\node[box, above=3mm of gw, minimum width=20mm] (ca) {CA: Root $\rightarrow$ Inter.};
+\draw[link] (ev.east) -- (gw.west |- ev.east);
+\draw[link] (pv.east) -- (gw.west);
+\draw[link] (bat.east) -- (gw.west |- bat.east);
+\node[above=0mm of $(ev.east)!0.5!(gw.west |- ev.east)$, font=\scriptsize] {5G/4G/2G};
+\draw[link] (gw.east) -- node[above, font=\scriptsize]{fibre} (grid.west);
+\draw[dashed, -{Stealth[length=2mm]}] (ca) -- (gw);
+\draw[dashed] (gw) -- (gw2);
+\end{tikzpicture}
+\caption{System architecture. Devices authenticate to a substation gateway over a cellular link;
+the gateway forwards readings to the grid server over an authenticated backhaul.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Trust Modes}
+The grid server can rely on the gateway in three ways, fixed per gateway at registration:
+\begin{itemize}
+\item \textbf{End-to-end (E2E).} The grid does not trust the gateway's word. The gateway forwards each
+device's certificate chain once per session and every reading with the device's ML-DSA signature; the
+grid verifies all of it.
+\item \textbf{Gateway-assisted.} The grid trusts the gateway, which is authenticated by its own ML-DSA
+certificate over a post-quantum backhaul. Devices stop signing individual readings.
+\item \textbf{Batch signing.} As gateway-assisted, but the gateway signs every batch of readings
+(Section~\ref{sec:batch}), giving the grid verifiable proof of which gateway vouched for each reading.
+\end{itemize}
+
+\subsection{Threat Model}
+We assume a Dolev--Yao adversary~\cite{dolevyao1983} on the device--gateway link who can eavesdrop,
+drop, inject, modify and replay messages, and who may in future hold a cryptographically relevant
+quantum computer that breaks RSA and elliptic-curve cryptography. The adversary may deploy rogue devices
+with self-signed or untrusted-CA certificates, replay a victim's cached certificate fingerprint without
+its private key, or use a legitimately issued certificate after it is revoked or expired. We also
+consider an adversary who obtains the symmetric backhaul key (for example through an insider at the grid
+operator), which is outside the original design's assumptions. The CA hierarchy and the grid server are
+trusted. In E2E mode the gateway is an untrusted forwarder; in gateway-assisted and batch modes it is
+trusted to enforce admission. Physical attacks on devices, side channels and denial of service by
+flooding are out of scope.
+
+\subsection{Security Invariants}
+Every configuration, whichever optimizations are enabled, must preserve:
+\begin{itemize}
+\item \textbf{I1 (authentication and key secrecy).} A session key is established only after the device
+proves possession of its ML-DSA private key by signing a fresh transcript that includes the gateway's
+ephemeral ML-KEM key, and the device verifies the gateway's signature (mutual authentication).
+\item \textbf{I2 (path validation).} A device certificate is accepted only if it chains to the trusted
+root, is within its validity period, and is not revoked; a cached certificate is re-checked for expiry
+and revocation on every use.
+\item \textbf{I3 (integrity and freshness).} Every reading is protected by AES-256-GCM and carries a
+strictly increasing sequence number; at the grid, every reading is backed by a device signature, a
+gateway batch signature, or (in assisted mode only) the authenticated backhaul.
+\end{itemize}

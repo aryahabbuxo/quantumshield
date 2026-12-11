@@ -1,0 +1,333 @@
+% Sources (all in results/): byte_validation.csv, netem_validation.csv, crypto_baselines*.csv,
+% parameter_sweep_*.csv, x509_sizes.csv, benchmark_summary.csv, benchmark_runs.csv, attack_results.csv,
+% readings_sweep.csv, scale_summary.csv, cache_tradeoff.csv, batch_tradeoff.csv, adaptive_eval.csv,
+% adaptive_timeline.csv, adaptive_estimator.csv. Failover numbers: python failover_demo.py.
+% NOTE (D3): regenerate after any code change with the scripts in Table "Experiments" and re-check numbers.
+
+\subsection{Validating the Measurements}\label{sec:eval-validation}
+\textbf{Bytes.} Every result rests on byte counts, so we first check them against an independent
+prediction. An analytical size model computes each message length from the FIPS~203/204 object sizes
+and our framing rules only, without executing any cryptography. Across five configurations and both
+connection types, the measured handshake equals the prediction exactly (10/10 cases, 0-byte difference).
+The model also shows where the baseline handshake goes (Table~\ref{tab:breakdown}): certificates are
+63.9\%, more than signatures and key exchange combined. This is why our optimizations target
+certificates, and why replacing the key exchange alone (for example with a smaller KEM) can never
+remove most of the overhead.
+
+\begin{table}[t]
+\centering
+\caption{Composition of the baseline handshake (analytical; equals measurement)}
+\label{tab:breakdown}
+\begin{tabular}{lrr}
+\toprule
+Component & Bytes & Share \\
+\midrule
+Certificates (device leaf + intermediate + gateway) & 16,019 & 63.9\% \\
+Handshake signatures ($2\times$ ML-DSA-65) & 6,618 & 26.4\% \\
+Key exchange (ML-KEM-768 key + ciphertext) & 2,272 & 9.1\% \\
+Framing, nonces, identifiers & 148 & 0.6\% \\
+\midrule
+Total & 25,057 & 100\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Network model}\label{sec:eval-netem}. Table~\ref{tab:netem} compares the model with real TCP
+under \texttt{tc netem}. Across all nine cases the model's mean handshake time is within 9\% of real TCP
+($-9.0\%$ to $+0.5\%$), and it errs consistently on the optimistic side, as expected from the omitted
+slow start and ACK loss. Retransmission counts agree closely (2.86 real vs.\ 2.61 model for the 2G
+baseline). Most importantly, the paper's central effect survives on real TCP: on Rural~2G the
+optimizations cut real handshake time from 4.02\,s to 2.64\,s ($-34\%$), against $-33\%$ predicted.
+Real TCP adds a connection setup of 0.04\,s (5G) to 0.56\,s (2G) that the model excludes in both
+configurations equally.
+
+\begin{table}[t]
+\centering
+\caption{Network model vs.\ real TCP under \texttt{tc netem} (handshake time, s; mean $\pm$ 95\% CI)}
+\label{tab:netem}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{llrrr}
+\toprule
+Network & Handshake & Real TCP & Model & Diff. \\
+\midrule
+\multirow{3}{*}{Urban 5G} & Baseline, first & 0.066 $\pm$ 0.004 & 0.067 & +0.5\% \\
+ & Optimized, first & 0.069 $\pm$ 0.006 & 0.062 & $-$9.0\% \\
+ & Optimized, repeat & 0.064 $\pm$ 0.007 & 0.060 & $-$6.9\% \\
+\midrule
+\multirow{3}{*}{Highway 4G} & Baseline, first & 0.210 $\pm$ 0.018 & 0.197 & $-$6.4\% \\
+ & Optimized, first & 0.190 $\pm$ 0.009 & 0.185 & $-$2.5\% \\
+ & Optimized, repeat & 0.192 $\pm$ 0.015 & 0.176 & $-$8.3\% \\
+\midrule
+\multirow{3}{*}{Rural 2G} & Baseline, first & 4.019 $\pm$ 0.325 & 3.891 & $-$3.2\% \\
+ & Optimized, first & 3.599 $\pm$ 0.441 & 3.284 & $-$8.7\% \\
+ & Optimized, repeat & 2.644 $\pm$ 0.225 & 2.600 & $-$1.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The Cost of Post-Quantum Security}\label{sec:eval-x509}
+\textbf{Classical and hybrid baselines.} Running the same protocol with three suites (100 trials each,
+direct link) gives handshakes of 1,004\B{} for X25519/ECDSA P-256, 25,060\B{} for ML-KEM-768/ML-DSA-65
+and 25,124\B{} for the hybrid X25519+ML-KEM-768 key exchange with ML-DSA-65. Post-quantum security
+therefore multiplies handshake size by 25$\times$, whereas making the key exchange hybrid adds only
+64\B{} (0.26\%) on top: the cost is authentication, not key exchange. Computation is not the
+bottleneck: the post-quantum handshake costs 1.28\,ms on the device and 0.62\,ms on the gateway
+(classical: 0.97\,ms and 0.68\,ms), negligible next to network time on every preset.
+
+\textbf{Parameter sets.} Across all nine ML-KEM/ML-DSA combinations, baseline handshakes range from
+17,988\B{} (512/44) to 34,431\B{} (1024/87). The signature parameter dominates: moving from ML-DSA-44 to
+ML-DSA-87 adds about 15\KB, while moving from ML-KEM-512 to ML-KEM-1024 adds under 1.6\KB. With all
+optimizations, repeat handshakes fall to 10,389--19,858\B, so the relative saving holds at every
+security level (Table~\ref{tab:paramsweep}).
+
+\begin{table}[t]
+\centering
+\caption{Handshake bytes by parameter set (baseline / optimized repeat)}
+\label{tab:paramsweep}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+ & ML-DSA-44 & ML-DSA-65 & ML-DSA-87 \\
+\midrule
+ML-KEM-512 & 17,988 / 10,389 & 24,353 / 13,696 & 32,863 / 18,290 \\
+ML-KEM-768 & 18,692 / 11,093 & \textbf{25,057 / 14,400} & 33,567 / 18,994 \\
+ML-KEM-1024 & 19,556 / 11,957 & 25,921 / 15,264 & 34,431 / 19,858 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Real X.509.} Building genuine DER-encoded X.509 v3 chains with the same keys and signatures, a
+leaf-plus-intermediate ML-DSA-65 chain is 10,932\B{} with minimal extensions and 11,381\B{} with
+typical ones, against 10,681\B{} in our format: our encoding is 2.3--6.2\% smaller, so all byte results
+transfer to X.509 within a few percent. An ML-DSA-65 leaf certificate (5,462--5,702\B) exceeds the
+1,600-byte ISO~15118-20 limit reported by Carroll et al.~\cite{carroll2024} by 3.9--4.1\KB; even
+ML-DSA-44 exceeds it by 2.3\KB. Post-quantum Plug \& Charge therefore needs either a larger limit or a
+mechanism such as caching that avoids sending the leaf.
+
+\subsection{Optimizations}
+Table~\ref{tab:ablation} reports session traffic for all eight combinations (100 trials each, 5
+readings per session, 95\% CI below $\pm$25\B{} in every cell). Chain optimization alone removes the
+intermediate certificate (14.9\%); caching saves 22.4\% on repeat connections; gateway-assisted
+validation saves 61.2\% by removing per-reading device signatures and the upstream certificate chain.
+The three compose: 68.7\% on first connections and 76.1\% on repeat connections. Processing time also
+falls, from 2.46\,ms to 0.64\,ms per repeat session.
+
+\begin{table}[t]
+\centering
+\caption{Session bytes by configuration (mean of 100 trials; 5 readings)}
+\label{tab:ablation}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\toprule
+Configuration & First & $\Delta$ & Repeat & $\Delta$ \\
+\midrule
+Baseline & 71,615 & -- & 71,615 & -- \\
+Cache & 71,615 & 0.0\% & 55,610 & 22.4\% \\
+Chain & 60,921 & 14.9\% & 60,921 & 14.9\% \\
+Assisted & 27,790 & 61.2\% & 27,790 & 61.2\% \\
+Cache + chain & 60,921 & 14.9\% & 55,610 & 22.4\% \\
+Cache + assisted & 27,790 & 61.2\% & 17,132 & 76.1\% \\
+Chain + assisted & 22,443 & 68.7\% & 22,443 & 68.7\% \\
+\textbf{All three} & \textbf{22,443} & \textbf{68.7\%} & \textbf{17,132} & \textbf{76.1\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Network time.} Table~\ref{tab:networks} shows that the same byte savings mean very different
+things on different links. On 5G and 4G, sessions are dominated by round trips and the optimizations save
+10--12\% of time while cutting packets from 58 to 23. On Rural~2G they halve the packets that must cross
+a lossy link (108 to 40), more than halve retransmissions, and cut repeat-session time by 47.8\%, from
+7.12\,s to 3.72\,s; first connections fall by 39.0\% (7.32\,s to 4.47\,s). Post-quantum overhead is a
+bandwidth problem on good links and a latency and reliability problem on weak ones, which is where the
+optimizations matter most.
+
+\begin{table}[t]
+\centering
+\caption{Repeat-session time on each network (100 trials; 5 readings)}
+\label{tab:networks}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrrrr}
+\toprule
+Network & Config & Time (ms) & p95 (ms) & Packets & Retx \\
+\midrule
+\multirow{2}{*}{Urban 5G} & Baseline & 146.8 $\pm$ 14.5 & 322 & 58 & 0.15 \\
+ & Optimized & 131.5 $\pm$ 12.6 & 313 & 23 & 0.09 \\
+\midrule
+\multirow{2}{*}{Highway 4G} & Baseline & 418.8 $\pm$ 26.8 & 631 & 58 & 0.35 \\
+ & Optimized & 367.7 $\pm$ 16.8 & 544 & 23 & 0.18 \\
+\midrule
+\multirow{2}{*}{Rural 2G} & Baseline & 7,118 $\pm$ 194 & 8,753 & 108 & 4.10 \\
+ & Optimized & \textbf{3,718 $\pm$ 110} & 4,762 & 40 & 1.67 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Traffic volume.} Savings depend on how many readings a session carries (Fig.~\ref{fig:readings}).
+Caching and chain optimization save a fixed number of handshake bytes, so their share shrinks as
+sessions grow (caching: 38\% at 1 reading, 2\% at 100). Gateway-assisted validation saves on every
+reading, so its share grows (41\% to 94\%). Combined, savings rise from 66\% at 1 reading to 78\% at 5,
+89\% at 20 and 95\% at 100.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{readings_sweep}
+\caption{Bytes saved against readings per session (repeat connections).}
+\label{fig:readings}
+\end{figure}
+
+\subsection{Scale}
+We ran fleets of 1, 10, 100 and 1,000 devices on every network with real handshakes, 19,998 sessions in
+total, and all completed successfully (Fig.~\ref{fig:scale}). Per-session latency is flat in fleet size,
+as expected because the model has no shared bottleneck, while total traffic grows linearly; at 1,000
+devices one reporting round moves 44.4\,MB in the baseline and 17.4\,MB with optimizations on 5G. On
+Rural~2G at 1,000 devices, mean session time falls from 4.54\,s to 3.05\,s. These results show that cost
+scales with the number of devices; they do not model cell-level congestion under simultaneous load.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{scale_chart}
+\caption{Scaling from 1 to 1,000 devices. Top: mean and 95th-percentile session latency per network.
+Bottom: total fleet traffic per reporting round.}
+\label{fig:scale}
+\end{figure*}
+
+\subsection{Security}
+The attack suite runs eleven attacks against every configuration: fake CA, identity mismatch and stolen
+fingerprint (impersonation); tampered handshake proof, tampered telemetry ciphertext and tampered
+telemetry signature (tampering); replayed telemetry and replayed handshake finish (replay); and revoked
+(initial and cached) and expired certificates. Across 8 configurations, all 88 runs were blocked or not
+applicable; the four non-applicable runs are the signature-tampering attack in assisted modes, where
+readings carry no device signature. Each rejection is for the expected reason, for example
+\emph{does not chain to a trusted root} for the fake CA and \emph{device signature invalid} for a stolen
+fingerprint. Repeating the suite with classical and hybrid suites gives the same outcome, so the
+optimizations do not depend on the algorithm. The stolen-backhaul-key attack of
+Section~\ref{sec:batch} is blocked in E2E and batch modes.
+
+\subsection{Cache Lifetime and Revocation}\label{sec:eval-revocation}
+To measure the cost of caching, one device reconnects every 15 minutes for 7 simulated days with real
+handshakes; the gateway runs a live status check on every full validation and refreshes its revocation
+list every 24\,h, and we revoke the device at 12 points spread over a day. Fig.~\ref{fig:cache} and
+Table~\ref{tab:cache} show the trade-off. A 1\,h TTL saves 39\% of bytes (status check included) with
+at most 68 minutes of exposure; 4\,h saves 46\% with up to 4.1\,h. Beyond 4\,h, savings level off (48\%
+at 12\,h, 49\% at 48\,h) while exposure keeps growing to almost a day. We therefore recommend a TTL of
+1--4\,h, set from revocation risk.
+
+\begin{table}[t]
+\centering
+\caption{Cache lifetime vs.\ bytes and revocation exposure}
+\label{tab:cache}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrrr}
+\toprule
+TTL & Hits & Bytes & Saved & Exposure (min) & Extra \\
+ & & /session & & mean / max & sessions \\
+\midrule
+None & 0\% & 28,435 & -- & 8 / 8 & 0 \\
+15 min & 50\% & 21,469 & 24\% & 23 / 23 & 1 \\
+1 h & 80\% & 17,240 & 39\% & 36 / 68 & 4 \\
+4 h & 94\% & 15,241 & 46\% & 124 / 248 & 16 \\
+12 h & 98\% & 14,694 & 48\% & 318 / 638 & 42 \\
+48 h & 99\% & 14,484 & 49\% & 773 / 1,433 & 95 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{cache_tradeoff}
+\caption{Bytes per session (bars) and mean revocation exposure (line) against cache TTL.}
+\label{fig:cache}
+\end{figure}
+
+\subsection{Failover}
+When the primary gateway of a 9-device site crashes, all 9 devices recover on the backup. Without cache
+replication they must resend certificates (25,164\B{} per reconnection with caching alone, 19,817\B{}
+with all optimizations); with replication every reconnection is a cache hit at 14,401\B, 43\% and 27\%
+less respectively. No session key is ever shared between gateways.
+
+\subsection{Batch Signing}\label{sec:eval-batch}
+Table~\ref{tab:batch} and Fig.~\ref{fig:batch} report upstream cost per reading for 40 devices sending
+5 readings each. E2E operation costs 5,542\B{} per reading, dominated by the per-reading device signature
+and the device chain forwarded once per session. Plain gateway-assisted operation costs 86\B{} but
+provides no proof of origin. Batch signing at $N=10$ costs 389\B, 93\% less than E2E, with every reading
+attributable to a signing gateway. At $N=100$ it costs no more than plain assisted operation (86\B),
+because one encrypted message carries 100 readings and per-message framing is amortized too. With each
+device reporting once a minute, a batch of 10 fills within 15\,s; larger batches suit delay-tolerant
+metering and settlement data, smaller ones control-relevant data.
+
+\begin{table}[t]
+\centering
+\caption{Upstream bytes per reading and maximum batching delay}
+\label{tab:batch}
+\begin{tabular}{lrrr}
+\toprule
+Mode & $N$ & Bytes/reading & Max wait (s) \\
+\midrule
+Assisted (no proof of origin) & -- & 86 & 0 \\
+Batch signing & 1 & 3,420 & 1.5 \\
+Batch signing & 10 & 389 & 15 \\
+Batch signing & 50 & 120 & 75 \\
+Batch signing & 100 & 86 & 150 \\
+End-to-end (device signs) & -- & 5,542 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{batch_tradeoff}
+\caption{Upstream bytes per reading against batch size.}
+\label{fig:batch}
+\end{figure}
+
+\subsection{Adaptive Gateway}
+\textbf{Estimation.} After 60 sessions on each site, the gateway's estimates from ordinary traffic
+were: on Rural~2G, an RTT of 303\,ms (true 300), a bandwidth of 0.098\,Mbps (true 0.1), a loss rate of
+4.0\% (true 5\%) and an MTU of 588\B{} (true 576); on Highway~4G and Urban~5G, RTTs of 55.3\,ms (true 60)
+and 20.3\,ms (true 20). On 5G and 4G the bandwidth is not resolvable because transmission time is below
+the jitter, which does not affect the decision since session time there is governed by the RTT. With
+these estimates the gateway chose L0 on the 5G and 4G sites and L3 on the 2G site.
+
+\textbf{Mixed fleet.} We deployed three substation sites (Urban~5G, Highway~4G, Rural~2G), 20 devices
+each with 5 readings per session, and compared the adaptive gateway with every fixed configuration
+under the same 5\,s budget (Table~\ref{tab:adaptive}; rounds 2--5, after first connections). The
+strongest fixed level (L0) satisfies the budget for only 68.3\% of sessions, because it misses it on
+the whole 2G site. The fixed configurations that meet the budget (the Phase~2 combination and L3) do
+so by giving up device signatures everywhere and accepting 60 minutes of revocation exposure on every
+site, and the Phase~2 combination provides no proof of origin at all. The adaptive gateway meets the
+budget as often as the best fixed configuration (98.8\%) while keeping device-signed readings on the 5G
+and 4G sites (66.7\% of readings), proof of origin for 100\%, and one third of the mean revocation
+exposure (20 vs.\ 60 minutes). No fixed configuration achieves all three. The cost is bandwidth: the
+adaptive gateway averages 45.3\KB{} per session against 17.1\KB{} for fixed L3, because it spends bytes
+on fast links where they cost little time.
+
+\begin{table*}[t]
+\centering
+\caption{Adaptive gateway vs.\ fixed configurations (3 sites $\times$ 20 devices; budget: session $\le$ 5\,s)}
+\label{tab:adaptive}
+\begin{tabular}{lrrrrrr}
+\toprule
+Strategy & Within budget & 2G p95 (s) & Bytes/session & Device-signed & Any proof of origin & Revocation exposure (min) \\
+\midrule
+Baseline (no optimization) & 66.7\% & 8.53 & 70,106 & 100\% & 100\% & 0 \\
+All three optimizations & 98.3\% & 4.79 & 15,623 & 0\% & 0\% & 60 \\
+Fixed L0 & 68.3\% & 7.78 & 59,412 & 100\% & 100\% & 0 \\
+Fixed L1 & 72.5\% & 7.07 & 54,101 & 100\% & 100\% & 60 \\
+Fixed L2 & 92.5\% & 5.42 & 22,448 & 0\% & 100\% & 0 \\
+Fixed L3 & 98.8\% & 4.86 & 17,137 & 0\% & 100\% & 60 \\
+\textbf{Adaptive} & \textbf{98.8\%} & \textbf{4.86} & 45,320 & \textbf{66.7\%} & \textbf{100\%} & \textbf{20} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Changing conditions.} Fig.~\ref{fig:adaptive} shows a highway site whose coverage falls back to
+2G for ten rounds. Fixed L0 exceeds the budget for the whole outage. The adaptive gateway detects the
+change within about one round (10-session re-evaluation, 20 devices per round), moves to L2 and then L3,
+stays within budget for the rest of the outage, and returns to L0 once coverage recovers.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{adaptive_timeline}
+\caption{Mean session time on a highway site whose coverage falls back to 2G (shaded rounds).}
+\label{fig:adaptive}
+\end{figure}

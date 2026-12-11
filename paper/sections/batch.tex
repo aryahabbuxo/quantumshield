@@ -1,0 +1,48 @@
+% Owner: C. Sources: backend/gateway/{gateway,grid_server,messages}.py, backend/attacks/backhaul.py,
+% tests/test_batch_signing.py; python batch_tradeoff.py -> results/batch_tradeoff.{csv,png}.
+Gateway-assisted validation removes the largest per-reading cost of E2E operation, the device's
+3,309-byte signature on every reading, by asking the grid to trust the gateway. Readings then reach the
+grid protected only by the symmetric backhaul channel. This has two weaknesses. First, a symmetric key
+cannot prove \emph{which} party produced a message, so the grid holds no evidence it could show an
+auditor or billing system about which gateway vouched for a reading. Second, anyone who obtains the
+backhaul key can inject readings the grid will accept. Batch signing closes both while keeping most of
+the savings.
+
+\subsection{Mechanism}
+The gateway buffers the readings it accepts from authenticated devices. When $N$ readings have
+accumulated, it sends one \texttt{UPSTREAM\_BATCH} message with its identity $g$, a monotonically
+increasing 64-bit batch number $s$, the encoded entries
+$E = \langle (\mathit{device}_i, \mathit{seq}_i, \mathit{reading}_i) \rangle_{i=1}^{N}$, and an
+ML-DSA-65 signature over
+\begin{equation}
+d = \mathrm{SHA\text{-}256}(\texttt{"qsg-batch"} \,\|\, g \,\|\, s \,\|\, E).
+\end{equation}
+The grid accepts a batch only if (i) the gateway is registered for batch signing, (ii) the signature
+verifies under the gateway's certificate, and (iii) $s$ exceeds the last batch number seen from that
+gateway, which rejects replays. Accepted batches go to an audit log that anyone holding the gateway's
+certificate can verify later. A partly filled batch is signed on a timer, or when the gateway changes
+mode, so no reading is stranded.
+
+\subsection{Per-Gateway Trust Policy}
+While implementing batch signing we found that the grid server accepted unsigned, gateway-attested
+readings from \emph{any} registered gateway, including gateways operating in E2E mode. An attacker
+holding a stolen backhaul key could therefore mark a forged reading as already checked by the gateway
+and bypass device-signature verification entirely. The grid now records each gateway's mode at
+registration (E2E, assisted or batch) and accepts only the message types that mode permits: unsigned
+readings only from assisted gateways, batches only from batch gateways. A mode change requires an
+explicit policy update, modelled in deployment as a message signed with the gateway's key.
+
+\subsection{Security Analysis}
+We added an attack in which the adversary holds the backhaul key and tries three forgeries: an unsigned
+gateway-attested reading, an E2E reading with a random device signature, and a batch with a random
+gateway signature. In E2E and batch modes all three are rejected. Changing any field inside a genuine
+batch invalidates its signature, and replaying a genuine batch is rejected by its batch number. In plain
+assisted mode the attack is outside the threat model, because that mode trusts the backhaul key by
+design; this is exactly the gap batch signing closes. The batch signature proves which gateway vouched
+for a reading, not that the device produced it. Deployments that need device-level non-repudiation
+should use E2E mode, which the adaptive gateway selects whenever the link allows.
+
+\subsection{Cost}
+Batch signing amortizes one 3,309-byte signature over $N$ readings. The price is delivery delay: a
+reading waits until its batch fills. With $D$ devices each reporting every $T$ seconds, a batch of size
+$N$ fills within $N T / D$ seconds. We quantify both in Section~\ref{sec:eval-batch}.

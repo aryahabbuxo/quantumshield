@@ -1,0 +1,61 @@
+% Owner: C. Sources: backend/gateway/{adaptive,size_model}.py, tests/test_adaptive.py.
+A fixed configuration is a compromise across sites. On Urban~5G and Highway~4G every trust
+configuration completes a session well under one second, so the strongest settings cost almost
+nothing. On a lossy rural link the same settings take several seconds. A single fixed choice therefore
+either gives up security where it is cheap or misses timing requirements where links are weak. Prior
+adaptive schemes resolve this by changing the \emph{algorithm}~\cite{sengupta2026,alshammari2026}. In a
+certificate-heavy protocol the larger lever is \emph{where trust lives}: who signs readings, and whether
+and for how long certificates are cached. The adaptive gateway chooses that per site.
+
+\subsection{Security Levels}
+Table~\ref{tab:levels} lists four levels, ordered from most to least secure. All keep
+chain-transmission optimization, which removes bytes without weakening any check. They differ in who
+signs readings (each device, or the gateway in batches) and whether certificates are cached, which
+bounds revocation exposure by the cache TTL. The operator sets the TTL from revocation risk, between
+1\,h and 4\,h following Section~\ref{sec:eval-revocation}. The order is an operator policy and can be
+changed.
+
+\begin{table}[t]
+\centering
+\caption{Security levels available to the adaptive gateway (most secure first)}
+\label{tab:levels}
+\begin{tabular}{llcc}
+\toprule
+Level & Readings signed by & Cache & Proof of origin \\
+\midrule
+L0 & Each device (E2E) & No & Device \\
+L1 & Each device (E2E) & TTL & Device \\
+L2 & Gateway, per batch & No & Gateway \\
+L3 & Gateway, per batch & TTL & Gateway \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Measuring the Link}
+The gateway estimates its device link from traffic it already carries, without probe packets. For a
+message of $w$ wire bytes delivered without retransmission, the latency is
+\begin{equation}
+t = \tfrac{1}{2}\mathrm{RTT} + \frac{8w}{B} + J, \qquad J = \max(0, \mathcal{N}(0, \sigma^2)),
+\end{equation}
+where $B$ is the bandwidth and $J$ the jitter. A least-squares fit of $t$ against $w$ over a rolling
+window of the 200 most recent messages gives $B$ from the slope. Because $J$ has mean
+$0.399\sigma$ and standard deviation $0.584\sigma$, the residual spread gives $\hat\sigma$, and the RTT is
+recovered from the intercept after removing the jitter mean. The loss rate is the fraction of transmitted
+packets that were resent, and the MTU follows from the fact that every packet but the last in a message is
+full-sized: $\mathrm{MTU} \le (w - 41)/(p - 1)$ for a message of $p$ packets. On 5G and 4G, transmission
+time is below the jitter and bandwidth is not resolvable; this does not affect the decision, since
+session time there is governed by RTT, which is estimated accurately.
+
+\subsection{Predicting and Choosing}
+For each level the gateway predicts the size of every message in a session with the analytical size
+model, which matches measurement byte-exactly (Section~\ref{sec:eval-validation}), and passes the sizes
+through the packet-level network model (Section~\ref{sec:method-network}) parameterized by the estimated
+link, in 600 Monte-Carlo trials. It selects the most secure level whose predicted 95th-percentile
+session time fits the operator's budget (5\,s in our experiments) with at least 99\% predicted success,
+and falls back to the lightest level if none fits. The decision is re-evaluated every 10 sessions.
+Before switching, the gateway signs any partly filled batch under the old mode, then updates its own
+configuration, its devices and the grid's policy for that gateway, so no reading is lost or rejected
+during a change.
+
+Adaptation is per site rather than per device: devices behind one substation share a link class and a
+trust mode, which keeps the grid's per-gateway policy simple and auditable.

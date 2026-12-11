@@ -1,0 +1,69 @@
+% Owner: D (from docs/PAPER_SECTIONS.md and LITERATURE_REVIEW.md), with the Phase 3 related-work check.
+\subsection{Post-Quantum Standards and Their Cost}
+ML-KEM (FIPS~203) and ML-DSA (FIPS~204) are module-lattice schemes standardized in
+2024~\cite{fips203,fips204}. At NIST category~3, ML-KEM-768 has a 1,184-byte public key and
+1,088-byte ciphertext; ML-DSA-65 has a 1,952-byte public key and 3,309-byte signature. FN-DSA (Falcon)
+offers smaller signatures but its signing relies on floating-point arithmetic that is hard to implement
+in constant time on microcontrollers without an FPU~\cite{falcon,pornin2019}, so ML-DSA remains the
+practical default for device certificates. Measurement studies of post-quantum TLS established that
+authentication, not key exchange, dominates the cost once certificate chains are
+included~\cite{sikeridis2020,paquin2020}. Recent IoT studies quantify fragmentation and reliability on
+constrained links and give static guidance for choosing parameter sets per network type~\cite{sakk2026}.
+
+\subsection{Energy and EV-Charging Protocols}
+ISO~15118 Plug \& Charge relies on a multi-level PKI (V2G root, sub-CAs, leaf certificates), and OCPP
+connects charging stations to their management systems over TLS. Carroll et al.\ analyse the adoption
+challenges of post-quantum cryptography in EV charging and report a 1,600-byte certificate limit in
+ISO~15118-20, which an ML-DSA-65 certificate exceeds several times over~\cite{carroll2024}.
+QuantumCharge integrates post-quantum algorithms into the EV charging protocol stack and evaluates the
+resulting overhead~\cite{kern2023}. Trungadi et al.\ protect legacy Modbus devices with post-quantum
+proxies~\cite{trungadi2025}, the same placement our gateway uses. None of these evaluates
+overhead-reduction mechanisms, their security cost, or behaviour on weak cellular links.
+
+\subsection{Reducing Handshake and Certificate Size}
+TLS session resumption~\cite{rfc8446} avoids repeated authentication but carries no revocation check
+on resumption. The TLS cached-information extension~\cite{rfc7924} lets a peer replace a known
+certificate with a hash; our certificate caching applies the same idea at a gateway and adds explicit
+revocation semantics. Certificate compression~\cite{rfc8879} removes ASN.1 redundancy but cannot shrink
+high-entropy lattice keys and signatures; dictionary-based abridged compression~\cite{certabridge} and
+Merkle Tree Certificates~\cite{mtcdraft,ivezic2026} remove CA material from the wire at the cost of new
+infrastructure. KEMTLS replaces handshake signatures with KEM-based authentication~\cite{kemtls}, and
+delegated credentials move short-lived authority to edge servers~\cite{rfc9345}. For smart-home devices,
+Commey shows that caching certificate chains shrinks a post-quantum Matter session establishment from
+22.8\KB{} to 7.4\KB{}, but does not consider the revocation status of cached chains~\cite{commey2026}.
+Hybrid classical/post-quantum key exchange~\cite{buruaga2025} is complementary; we measure it as a baseline.
+
+\subsection{Adaptive and Batched Post-Quantum Security}
+Several recent frameworks adapt cryptography at run time. Most switch \emph{algorithms}: between
+symmetric suites depending on device capability, network conditions and intrusion
+alerts~\cite{alshammari2026}, or between classical, post-quantum and QKD protection depending on node
+capability~\cite{sanz2025}. The
+closest to our work, Sengupta et al., select post-quantum algorithm profiles for 6G vehicular links
+against a URLLC latency budget using a predictive evolutionary optimizer~\cite{sengupta2026}. These
+systems choose \emph{which algorithm} to run; none adapts certificate handling, signature placement or
+cache lifetime, or accounts for the resulting revocation exposure, and their predictions are not
+validated against a real network. On the data path, QEdgeChainDB signs batches of IoT telemetry with
+ML-DSA-65 for an edge ledger~\cite{qedgechaindb}, showing that batching amortizes post-quantum
+signatures. We use batch signing as one trust mode among several and let an adaptive gateway choose
+between them.
+
+\begin{table}[t]
+\centering
+\caption{Positioning against the closest prior work}
+\label{tab:positioning}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccccc}
+\toprule
+ & \cite{sengupta2026} & \cite{commey2026} & \cite{qedgechaindb} & \cite{carroll2024,kern2023} & Ours \\
+\midrule
+Real ML-KEM/ML-DSA bytes & -- & \checkmark & \checkmark & \checkmark & \checkmark \\
+Certificate caching & -- & \checkmark & -- & -- & \checkmark \\
+Revocation exposure measured & -- & -- & -- & -- & \checkmark \\
+Batch signing & -- & -- & \checkmark & -- & \checkmark \\
+Adapts to measured link & \checkmark & -- & -- & -- & \checkmark \\
+Adapts trust placement & -- & -- & -- & -- & \checkmark \\
+Model validated on real TCP & -- & -- & -- & -- & \checkmark \\
+Energy / EV setting & -- & -- & -- & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}

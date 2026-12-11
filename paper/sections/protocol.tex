@@ -1,0 +1,94 @@
+% Owners: A (crypto, PKI) and C (protocol). Sources: backend/crypto/*, backend/gateway/{client,gateway,
+% messages,grid_server,trust_store}.py; sizes from python -m backend.network.validate.capture_traces.
+\subsection{Cryptographic Building Blocks}
+Devices and gateways use ML-KEM-768 for key establishment and ML-DSA-65 for signatures through
+liboqs~0.16~\cite{liboqs}. Session keys are derived with HKDF-SHA256~\cite{rfc5869} and readings are
+encrypted with AES-256-GCM~\cite{sp80038d}. The crypto layer is suite-agnostic: the same protocol runs
+with a classical suite (X25519, ECDSA P-256) or a hybrid key exchange (X25519 + ML-KEM-768), which we
+use as baselines.
+
+\subsection{Certificates and PKI}
+Certificates use a compact binary encoding with the core fields of an X.509~\cite{rfc5280} certificate:
+serial number, subject, issuer, validity period, CA flag, signature algorithm, public key, and the
+issuer's ML-DSA signature over all preceding fields. Each field carries a 2-byte length. An ML-DSA-65
+device certificate is 5,338--5,343\B, of which 5,261\B{} (98.5\%) is the public key and signature; the
+remaining fields add about 80\B. Section~\ref{sec:eval-x509} shows that real DER-encoded X.509 chains
+carrying the same keys are only 2--7\% larger, so our conclusions transfer. The gateway's trust store
+holds the root and intermediate certificates and a revocation list, and validates a leaf by walking its
+issuers up to a trusted root, checking validity and revocation at every step.
+
+\subsection{Session Establishment}
+Fig.~\ref{fig:handshake} shows one session. Messages are type--length--value encoded (a 1-byte type and
+a 4-byte length per field).
+\begin{enumerate}
+\item \texttt{CLIENT\_HELLO}: the device sends its identity, a 32-byte nonce, a certificate mode and the
+certificate payload: the full chain, the leaf only, or a 32-byte SHA-256 fingerprint of a previously
+cached leaf (Section~\ref{sec:opt}).
+\item The gateway validates the certificate (or looks up the fingerprint), checks that the claimed
+identity matches the certificate subject, generates a \emph{fresh} ML-KEM-768 key pair for this session
+(forward secrecy), and returns \texttt{SERVER\_HELLO}: a nonce, the KEM public key, its own certificate,
+and an ML-DSA signature over the client hello, its nonce and the KEM public key.
+\item The device validates the gateway certificate and signature (mutual authentication), encapsulates
+to the KEM key, signs the hash of the full transcript, and sends \texttt{CLIENT\_FINISH}. Both sides
+derive the session key $k = \mathrm{HKDF}(ss, \texttt{"qsg-session"} \| H(\mathit{transcript}))$.
+\item The gateway verifies the transcript signature with the device's public key (this step runs even
+on a cache hit), decapsulates, stores the session and returns \texttt{HANDSHAKE\_RESULT} with a 16-byte
+session identifier.
+\end{enumerate}
+Readings are then sent as \texttt{TELEMETRY} messages encrypted under $k$, with the session identifier
+and an 8-byte sequence number as associated data; in E2E mode each reading also carries the device's
+ML-DSA signature. Table~\ref{tab:messages} lists the measured message sizes.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Stealth]
+\def\L{0} \def\R{6.2}
+\node[font=\footnotesize\bfseries] at (\L,0) {Device};
+\node[font=\footnotesize\bfseries] at (\R,0) {Gateway};
+\draw[gray] (\L,-0.25) -- (\L,-5.2); \draw[gray] (\R,-0.25) -- (\R,-5.2);
+\draw[->, thick] (\L,-0.6) -- node[above]{\texttt{CLIENT\_HELLO}: id, $n_c$, mode, chain / leaf / fingerprint} (\R,-0.9);
+\node[align=right, anchor=east] at (\R-0.12,-1.45) {validate chain, revocation, id;\\fresh ML-KEM key $(pk, sk)$};
+\draw[<-, thick] (\L,-2.1) -- node[above]{\texttt{SERVER\_HELLO}: $n_s$, $pk$, cert$_{gw}$, $\sigma_{gw}$} (\R,-2.4);
+\node[align=left, anchor=west] at (\L+0.1,-2.95) {verify gateway; $(ct, ss) \leftarrow \mathrm{Encaps}(pk)$;\\$\sigma_{dev} = \mathrm{Sign}(H(\mathit{transcript}))$};
+\draw[->, thick] (\L,-3.55) -- node[above]{\texttt{CLIENT\_FINISH}: $ct$, $\sigma_{dev}$} (\R,-3.85);
+\node[align=right, anchor=east] at (\R-0.12,-4.3) {verify $\sigma_{dev}$; $ss \leftarrow \mathrm{Decaps}(ct)$};
+\draw[<-, thick] (\L,-4.75) -- node[above]{\texttt{HANDSHAKE\_RESULT}: session id} (\R,-5.05);
+\end{tikzpicture}
+\caption{Mutually authenticated post-quantum session establishment.}
+\label{fig:handshake}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Measured handshake message sizes (bytes), ML-KEM-768/ML-DSA-65}
+\label{tab:messages}
+\begin{tabular}{lrrr}
+\toprule
+Message & Baseline & Chain opt. & Cache hit \\
+\midrule
+\texttt{CLIENT\_HELLO} & 10,745 & 5,398 & 88 \\
+\texttt{SERVER\_HELLO} & 9,880 & 9,880 & 9,880 \\
+\texttt{CLIENT\_FINISH} & 4,406 & 4,406 & 4,406 \\
+\texttt{HANDSHAKE\_RESULT} & 26 & 26 & 26 \\
+\midrule
+Total & 25,057 & 19,710 & 14,400 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Backhaul and Upstream Delivery}
+Each gateway registers once with the grid server: the grid validates the gateway's certificate, the two
+run ML-KEM-768 authenticated by the gateway's ML-DSA signature, and both derive an AES-256-GCM uplink key.
+In E2E mode the gateway forwards each device's certificate chain once per session
+(\texttt{UPSTREAM\_SESSION}) and then every reading with its device signature, which the grid verifies.
+In gateway-assisted mode it forwards readings marked as gateway-attested. In batch mode it sends signed
+batches (Section~\ref{sec:batch}).
+
+\subsection{How the Invariants Are Enforced}
+\textbf{I1:} the device's transcript signature binds its identity to the gateway's fresh KEM key, so a
+fingerprint or certificate alone (without the private key) never yields a session, and a fresh KEM key
+per session gives forward secrecy. The gateway's signature over the same values prevents gateway
+impersonation. \textbf{I2:} full validation walks the chain to a root on every non-cached handshake; the
+cache returns an entry only if it is unexpired and the serial is not on the current revocation list.
+\textbf{I3:} AES-GCM authenticates every reading with its session identifier and sequence number as
+associated data, and the gateway rejects any sequence number not greater than the last one seen.

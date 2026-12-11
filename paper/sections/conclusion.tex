@@ -1,0 +1,16 @@
+Post-quantum security for clean-energy device networks is practical today, including on weak rural
+links, if the gateway manages where trust lives. A mutually authenticated ML-KEM-768/ML-DSA-65 session
+costs $25\times$ the bytes of its classical equivalent, and 63.9\% of that is certificates. Composing
+certificate caching, chain-transmission optimization and gateway-assisted validation cuts session
+traffic by 76.1\% and Rural~2G session time by 47.8\% without weakening any of the checks an 11-attack
+suite exercises. Gateway batch signing restores verifiable proof of origin at 93\% less upstream traffic
+than per-reading device signatures and closes a stolen-backhaul-key injection path. The adaptive gateway
+meets a 5-second budget as reliably as the best fixed configuration while keeping device-signed readings
+wherever the link allows and cutting revocation exposure threefold. A cited network model, validated
+against real TCP to within 9\%, and byte counts that match an analytical model exactly make these results
+reproducible.
+
+Future work will validate the system on constrained hardware (device-side CPU and energy) and real
+cellular links, replay field telemetry datasets, adapt per device rather than per site, and evaluate
+signature-free authentication (KEMTLS~\cite{kemtls}) and Merkle Tree Certificates~\cite{mtcdraft} as
+further levels for the adaptive gateway.
