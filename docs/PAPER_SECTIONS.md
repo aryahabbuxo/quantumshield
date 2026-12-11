@@ -96,41 +96,41 @@ Table 1 presents the empirical overhead imposed by NIST Category 3 PQC (ML-KEM-7
 #### Table 1: Handshake and Session Overhead (Mean $\pm$ 95% CI, $N=100$, Direct Link)
 | Configuration | Connection | Handshake Bytes | Total Session Bytes | Reduction vs PQC Baseline |
 | :--- | :--- | :--- | :--- | :--- |
-| **Baseline (PQC)** | First & Repeat | $25,059.64 \pm 0.49$ B | $71,615.34 \pm 4.65$ B | 0.00% (Reference) |
-| **Baseline [Classical]** *(no PQ security)* | First (Cold) | $1,003.64 \pm 0.59$ B | $4,930.20 \pm 4.77$ B | 93.12% |
-| **Baseline [Hybrid]** *(PQ KEX via ML-KEM)* | First & Repeat | $25,123.64 \pm 0.49$ B | $71,678.80 \pm 4.70$ B | -0.09% |
-| **Cache Only (PQC)** | First (Cold) | $25,059.64 \pm 0.49$ B | $71,614.86 \pm 4.71$ B | 0.00% |
-| **Cache Only (PQC)** | Repeat (Warm) | $14,401.32 \pm 0.25$ B | $55,609.54 \pm 4.46$ B | **22.35%** |
-| **Chain Opt Only (PQC)** | First & Repeat | $19,712.64 \pm 0.49$ B | $60,921.06 \pm 4.73$ B | **14.93%** |
-| **Assisted Opt Only (PQC)** | First & Repeat | $25,059.64 \pm 0.49$ B | $27,790.02 \pm 4.29$ B | **61.20%** |
-| **Assisted + Batch (PQC)** | First / Repeat | $25,059.64 \pm 0.49$ B | $26,434.29$ / $32,174.79$ B | **63.09% / 55.07%** |
-| **All Combined (PQC)** | First (Cold) | $19,712.64 \pm 0.49$ B | $22,443.56 \pm 4.39$ B | **68.66%** |
-| **All Combined (PQC)** | Repeat (Warm) | $14,401.32 \pm 0.25$ B | $17,132.24 \pm 4.15$ B | **76.08%** |
-| **Combined + Batch (PQC)** | First / Repeat | $19,712.64$ / $14,401.32$ B | $21,086.97$ / $21,515.51$ B | **70.56% / 69.96%** |
-| **All Combined [Classical]** *(no PQ security)* | Repeat (Warm) | $593.32 \pm 0.33$ B | $3,324.22 \pm 3.95$ B | 95.36% |
-| **All Combined [Hybrid]** *(PQ KEX via ML-KEM)* | Repeat (Warm) | $14,465.32 \pm 0.25$ B | $17,195.96 \pm 3.96$ B | **75.99%** |
+| **Baseline (PQC)** | First & Repeat | $25,059.64 \pm 0.49$ B | $71,614.86 \pm 4.74$ B | 0.00% (Reference) |
+| **Baseline [Classical]** *(no PQ security)* | First (Cold) | $1,003.71 \pm 0.59$ B | $4,931.45 \pm 4.77$ B | 93.11% |
+| **Baseline [Hybrid]** *(PQ KEX via ML-KEM)* | First & Repeat | $25,123.64 \pm 0.49$ B | $71,679.22 \pm 4.66$ B | -0.09% |
+| **Cache Only (PQC)** | First (Cold) | $25,059.64 \pm 0.49$ B | $71,614.56 \pm 4.74$ B | 0.00% |
+| **Cache Only (PQC)** | Repeat (Warm) | $14,401.32 \pm 0.25$ B | $55,609.24 \pm 4.50$ B | **22.35%** |
+| **Chain Opt Only (PQC)** | First & Repeat | $19,712.64 \pm 0.49$ B | $60,920.76 \pm 4.74$ B | **14.93%** |
+| **Assisted Opt Only (PQC)** | First & Repeat | $25,059.64 \pm 0.49$ B | $27,790.70 \pm 4.26$ B | **61.19%** |
+| **Assisted + Batch (PQC)** | First / Repeat | $25,059.64 \pm 0.49$ B | $26,434.12$ / $32,174.28$ B | **63.09% / 55.07%** |
+| **All Combined (PQC)** | First (Cold) | $19,712.64 \pm 0.49$ B | $22,443.14 \pm 4.22$ B | **68.66%** |
+| **All Combined (PQC)** | Repeat (Warm) | $14,401.32 \pm 0.25$ B | $17,131.82 \pm 3.98$ B | **76.08%** |
+| **Combined + Batch (PQC)** | First / Repeat | $19,712.64$ / $14,401.32$ B | $21,087.22$ / $21,516.26$ B | **70.55% / 69.96%** |
+| **All Combined [Classical]** *(no PQ security)* | Repeat (Warm) | $593.29 \pm 0.33$ B | $3,323.91 \pm 4.03$ B | 95.36% |
+| **All Combined [Hybrid]** *(PQ KEX via ML-KEM)* | Repeat (Warm) | $14,465.32 \pm 0.25$ B | $17,195.88 \pm 3.90$ B | **75.99%** |
 
-*Findings (RQ1):* Unoptimized PQC imposes $25.06$ KB per handshake and $71.62$ KB per 5-reading session—nearly $14.5\times$ the total session bytes of Classical ECC ($4.93$ KB), which lacks post-quantum protection. Hybrid mode adds only $64$ bytes (the X25519 key and ciphertext) over pure PQC, so all three optimizations transfer directly to Hybrid deployments ($75.99\%$ reduction). Note that in all suites, the gateway $\leftrightarrow$ grid backhaul key exchange remains ML-KEM-768 to isolate the device-side comparison.
+*Findings (RQ1):* Unoptimized PQC imposes $25.06$ KB per handshake and $71.61$ KB per 5-reading session—nearly $14.5\times$ the total session bytes of Classical ECC ($4.93$ KB), which lacks post-quantum protection. Hybrid mode adds only $64$ bytes (the X25519 key and ciphertext) over pure PQC, so all three optimizations transfer directly to Hybrid deployments ($75.99\%$ reduction). Note that in all suites, the gateway $\leftrightarrow$ grid backhaul key exchange remains ML-KEM-768 to isolate the device-side comparison.
 
 ### 6.2 RQ2: Efficacy of Optimizations, Batch Signing, and Adaptive Gateway
 As shown in Table 1 and `results/ablation_study.png`:
 * **Chain Transmission Optimization** cuts initial handshake size from $25,059.64$ B to $19,712.64$ B ($21.34\%$ handshake reduction) and total session bytes by $14.93\%$.
 * **Certificate Caching** cuts warm handshake size to $14,401.32$ B ($42.53\%$ handshake reduction) and total session bytes by $22.35\%$.
-* **Gateway-Assisted Validation** yields $61.20\%$ total byte reduction by eliminating per-reading ML-DSA signatures on the backhaul link.
-* **Batch Signing (`assisted+batch`, `cache+chain+assisted+batch`):** Bridges end-to-end and assisted modes by having the gateway sign each 10-reading batch with ML-DSA-65, preserving proof of origin at the grid server while still achieving $69.96\%$–$70.56\%$ total byte reduction when combined with caching and chain optimization.
-* **All Combined:** Achieves **$76.08\%$ total bandwidth reduction** on warm sessions ($17,132.24$ B vs. $71,615.34$ B baseline).
+* **Gateway-Assisted Validation** yields $61.19\%$ total byte reduction by eliminating per-reading ML-DSA signatures on the backhaul link.
+* **Batch Signing (`assisted+batch`, `cache+chain+assisted+batch`):** Bridges end-to-end and assisted modes by having the gateway sign each 10-reading batch with ML-DSA-65, preserving proof of origin at the grid server while still achieving $69.96\%$–$70.55\%$ total byte reduction when combined with caching and chain optimization.
+* **All Combined:** Achieves **$76.08\%$ total bandwidth reduction** on warm sessions ($17,131.82$ B vs. $71,614.86$ B baseline).
 
-#### Table 2: Total Session Latency Across Cited Network Presets (Mean $\pm$ 95% CI, $N=100$)
-| Network Preset | Baseline (Cold) | Combined (Warm) | Combined+Batch (Warm) | Adaptive (Warm) | Latency Reduction (Combined) |
+#### Table 2: Repeat-Session Network Latency Across Cited Presets (Warm vs. Warm, Mean $\pm$ 95% CI, $N=100$, from `results/benchmark_summary.csv`)
+| Network Preset | Baseline (Repeat) | Combined (Repeat) | Combined+Batch (Repeat) | Adaptive (Repeat) | Latency Reduction (Combined) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Urban 5G** | $203.80 \pm 14.59$ ms | $146.91 \pm 12.69$ ms | $152.27 \pm 11.44$ ms | $200.36 \pm 14.20$ ms (L0) | **27.9%** |
-| **Highway 4G** | $470.31 \pm 22.63$ ms | $381.82 \pm 16.90$ ms | $379.78 \pm 16.62$ ms | $437.55 \pm 19.00$ ms (L0) | **18.8%** |
-| **Rural 2G (lossy)** | $7,377.52 \pm 225.37$ ms | $3,738.25 \pm 109.79$ ms | $3,739.76 \pm 102.52$ ms | $3,897.89 \pm 182.43$ ms (L3) | **49.3% (3.64 s saved)** |
+| **Urban 5G** | $145.30 \pm 14.49$ ms | $130.89 \pm 12.63$ ms | $126.64 \pm 11.28$ ms | $142.57 \pm 13.88$ ms (L0) | **9.9%** |
+| **Highway 4G** | $417.20 \pm 26.78$ ms | $367.09 \pm 16.79$ ms | $362.70 \pm 16.60$ ms | $393.70 \pm 18.89$ ms (L0) | **12.0%** |
+| **Rural 2G (lossy)** | $7,116.12 \pm 194.45$ ms | $3,717.81 \pm 109.81$ ms | $3,720.56 \pm 102.64$ ms | $3,877.02 \pm 181.28$ ms (L3) | **47.8% (3.40 s saved)** |
 
-*Findings (RQ2):* On lossy Rural 2G (5% loss, 576 B MTU), combining all three optimizations cuts total session latency from $7.38$ s to $3.74$ s ($49.3\%$ reduction). Crucially, the **Adaptive Gateway** eliminates the fixed-configuration compromise: on Urban 5G and Highway 4G (where latency is already well under the 5 s budget), it stays at **L0** (end-to-end device signatures, $0$ min cache revocation exposure). On Rural 2G, it automatically detects the constrained link and switches to **L3** (batch signing + cache, $95\%$ warm cache hit rate), cutting latency to $3.90$ s while preserving gateway-signed proof of origin.
+*Findings (RQ2):* Comparing repeat (warm) sessions against repeat baseline sessions on lossy Rural 2G (5% loss, 576 B MTU), combining all three optimizations cuts network latency from $7,116.12$ ms ($7.12$ s) to $3,717.81$ ms ($3.72$ s, a $47.8\%$ reduction) and halves packet count from $108$ to $40$. On Urban 5G and Highway 4G, sessions are RTT-dominated, yielding $9.9\%$ and $12.0\%$ network-time reductions while cutting packets from $58$ to $23$. Crucially, the **Adaptive Gateway** eliminates the fixed-configuration compromise: on Urban 5G and Highway 4G (well under the 5 s budget), it stays at **L0** (end-to-end device signatures, $0$ min cache revocation exposure). On Rural 2G, it automatically detects the constrained link and switches to **L3** (batch signing + cache, $95\%$ warm cache hit rate), cutting network latency to $3.88$ s ($45.5\%$ reduction) while preserving gateway-signed proof of origin.
 
 ### 6.3 RQ3: Security Robustness and Revocation Exposure
-We executed automated attack injections across all 10 configurations ($110$ total attack trials in `results/attack_results.csv`, including `assisted+batch` and `cache+chain+assisted+batch`). All **$110/110$ ($100.0\%$) attacks were blocked**.
+We executed automated attack injections across all 10 configurations ($110$ total attack runs in `results/attack_results.csv`, including `assisted+batch` and `cache+chain+assisted+batch`). **104 applicable attacks were blocked, and 6 were not applicable** (`Tampered Telemetry Signature (E2E)` in the 6 assisted/batch configurations where readings do not carry per-reading device signatures).
 
 #### Table 3: Security Verification Matrix (100% Block Rate across All 88 Trials)
 | Attack Class | Specific Threat Vector | Baseline | Cache | Chain | Assisted | Combined | Status |

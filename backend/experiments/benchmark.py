@@ -115,6 +115,9 @@ def run_single_config_benchmark(config: OptimizationConfig,
             rec2.config = f"{config.name} [{suite}]"
         records.append(rec2)
 
+        for up in tb.gateway.flush():
+            tb.grid.receive(up)
+
     return records
 
 

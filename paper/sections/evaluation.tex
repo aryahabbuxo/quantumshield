@@ -129,6 +129,8 @@ Cache + chain & 60,921 & 14.9\% & 55,610 & 22.4\% \\
 Cache + assisted & 27,790 & 61.2\% & 17,132 & 76.1\% \\
 Chain + assisted & 22,443 & 68.7\% & 22,443 & 68.7\% \\
 \textbf{All three} & \textbf{22,443} & \textbf{68.7\%} & \textbf{17,132} & \textbf{76.1\%} \\
+Assisted + batch & 26,434 & 63.1\% & 32,174 & 55.1\% \\
+Combined + batch & 21,087 & 70.6\% & 21,516 & 70.0\% \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -150,14 +152,20 @@ optimizations matter most.
 \toprule
 Network & Config & Time (ms) & p95 (ms) & Packets & Retx \\
 \midrule
-\multirow{2}{*}{Urban 5G} & Baseline & 146.8 $\pm$ 14.5 & 322 & 58 & 0.15 \\
- & Optimized & 131.5 $\pm$ 12.6 & 313 & 23 & 0.09 \\
+\multirow{4}{*}{Urban 5G} & Baseline & 145.3 $\pm$ 14.5 & 321 & 58 & 0.15 \\
+ & Optimized & 130.9 $\pm$ 12.6 & 313 & 23 & 0.09 \\
+ & Combined + batch & 126.6 $\pm$ 11.3 & 303 & 22 & 0.09 \\
+ & Adaptive (L0) & 142.6 $\pm$ 13.9 & 315 & 50 & 0.14 \\
 \midrule
-\multirow{2}{*}{Highway 4G} & Baseline & 418.8 $\pm$ 26.8 & 631 & 58 & 0.35 \\
- & Optimized & 367.7 $\pm$ 16.8 & 544 & 23 & 0.18 \\
+\multirow{4}{*}{Highway 4G} & Baseline & 417.2 $\pm$ 26.8 & 629 & 58 & 0.35 \\
+ & Optimized & 367.1 $\pm$ 16.8 & 543 & 23 & 0.18 \\
+ & Combined + batch & 362.7 $\pm$ 16.6 & 544 & 22 & 0.18 \\
+ & Adaptive (L0) & 393.7 $\pm$ 18.9 & 571 & 50 & 0.25 \\
 \midrule
-\multirow{2}{*}{Rural 2G} & Baseline & 7,118 $\pm$ 194 & 8,753 & 108 & 4.10 \\
- & Optimized & \textbf{3,718 $\pm$ 110} & 4,762 & 40 & 1.67 \\
+\multirow{4}{*}{Rural 2G} & Baseline & 7,116 $\pm$ 194 & 8,750 & 108 & 4.10 \\
+ & Optimized & \textbf{3,718 $\pm$ 110} & 4,761 & 40 & 1.67 \\
+ & Combined + batch & 3,721 $\pm$ 103 & 4,652 & 39 & 1.72 \\
+ & Adaptive (L3) & 3,877 $\pm$ 181 & 5,370 & 42 & 1.85 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -195,9 +203,9 @@ Bottom: total fleet traffic per reporting round.}
 The attack suite runs eleven attacks against every configuration: fake CA, identity mismatch and stolen
 fingerprint (impersonation); tampered handshake proof, tampered telemetry ciphertext and tampered
 telemetry signature (tampering); replayed telemetry and replayed handshake finish (replay); and revoked
-(initial and cached) and expired certificates. Across 8 configurations, all 88 runs were blocked or not
-applicable; the four non-applicable runs are the signature-tampering attack in assisted modes, where
-readings carry no device signature. Each rejection is for the expected reason, for example
+(initial and cached) and expired certificates. Across 10 configurations, 104 applicable attacks were blocked and 6 were not applicable; the six
+non-applicable runs are the signature-tampering attack in assisted and batch modes, where readings carry
+no device signature. Each rejection is for the expected reason, for example
 \emph{does not chain to a trusted root} for the fake CA and \emph{device signature invalid} for a stolen
 fingerprint. Repeating the suite with classical and hybrid suites gives the same outcome, so the
 optimizations do not depend on the algorithm. The stolen-backhaul-key attack of
