@@ -74,7 +74,7 @@ def attack_expired_cert(testbed: Testbed) -> AttackResult:
     """Device presents an expired certificate."""
     gw = testbed.gateway if isinstance(testbed.gateway, Gateway) else testbed.gateway.gateways[0]
     now = int(time.time())
-    kp = pqc.sig_keygen()
+    kp = pqc.sig_keygen(testbed.suite.sig)
     device_id = "EV_EXPIRED_001"
 
     # Issue cert from 10 days ago, valid for only 1 day -> expired 9 days ago
@@ -92,6 +92,7 @@ def attack_expired_cert(testbed: Testbed) -> AttackResult:
         [testbed.intermediate.cert],
         testbed.devices[0].trust,
         gw.config,
+        kex_alg=testbed.suite.kex,
     )
 
     rec = run_session(client, gw, testbed.grid, [], "first")

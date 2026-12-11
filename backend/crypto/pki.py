@@ -7,6 +7,11 @@ issuer, validity, public key, signature). Sizes are therefore close to, but not
 identical to, real X.509 — state this in the report.
 
 Chain:  Root CA  ->  Intermediate CA  ->  Device certificate
+
+The signature algorithm is a parameter (default ML-DSA-65). With "ECDSA-P256" the same chain
+is built with classical keys for the classical baseline (A1). Each certificate records the
+algorithm that SIGNED it in `sig_alg`; in every suite the issuer and the subject use the same
+algorithm, so that field also names the algorithm of the certificate's own public key.
 """
 import hashlib
 import struct
@@ -84,8 +89,8 @@ class CertificateAuthority:
     revoked: set = field(default_factory=set)
 
     @classmethod
-    def create_root(cls, name: str, days: int = 3650) -> "CertificateAuthority":
-        kp = pqc.sig_keygen()
+    def create_root(cls, name: str, days: int = 3650, sig_alg: str = pqc.SIG_ALG) -> "CertificateAuthority":
+        kp = pqc.sig_keygen(sig_alg)
         now = int(time.time())
         cert = Certificate(1, name, name, now, now + days * 86400, True, kp.alg, kp.public_key)
         cert.signature = pqc.sign(cert.tbs_bytes(), kp)            # self-signed
@@ -101,7 +106,7 @@ class CertificateAuthority:
         return cert
 
     def create_intermediate(self, name: str, days: int = 1825) -> "CertificateAuthority":
-        kp = pqc.sig_keygen()
+        kp = pqc.sig_keygen(self.keypair.alg)          # same algorithm as the parent CA
         cert = self.issue(name, kp.public_key, is_ca=True, days=days)
         return CertificateAuthority(name, kp, cert)
 

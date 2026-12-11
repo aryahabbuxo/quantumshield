@@ -28,6 +28,9 @@ python -m pytest -q                                 # all tests must pass
 | `python readings_sweep.py` | Savings vs readings per session |
 | `python failover_demo.py` | Primary gateway crash and recovery |
 | `python gateway_demo.py` / `python phase1_demo.py` | Quick protocol and crypto walkthroughs |
+| `python -m backend.experiments.crypto_baselines` | A1: classical vs post-quantum vs hybrid handshake bytes (`--configs baseline combined --networks direct urban_5g highway_4g rural_2g` for the full table) |
+| `python -m backend.experiments.parameter_sweep` | A2: ML-KEM-512/768/1024 and ML-DSA-44/65/87, sizes, times and full-handshake bytes |
+| `python -m backend.experiments.x509_sizes` | A3: real DER X.509 chain sizes vs our custom certificate format |
 | `python -m uvicorn backend.api.server:app --port 8000` | **Live dashboard** at http://localhost:8000 |
 
 ## Structure

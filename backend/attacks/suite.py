@@ -19,6 +19,7 @@ from backend.gateway.config import (
     COMBINED,
     OptimizationConfig,
 )
+from backend.crypto.suite import DEFAULT_SUITE, CryptoSuite
 from backend.gateway.testbed import build_testbed
 
 from .impersonation import (
@@ -68,15 +69,18 @@ ATTACK_RUNNERS = [
 
 
 def run_attack_suite(configs: list[OptimizationConfig] | None = None,
-                     n_devices: int = 3) -> list[AttackResult]:
-    """Execute all attacks against each configuration and return the list of AttackResult."""
+                     n_devices: int = 3,
+                     crypto_suite: CryptoSuite | str = DEFAULT_SUITE) -> list[AttackResult]:
+    """Execute all attacks against each configuration and return the list of AttackResult.
+    crypto_suite: "classical", "pqc" (default) or "hybrid"; every testbed AND every attacker
+    uses it, so the attacks are rejected for the right reason in every suite."""
     test_configs = configs or FULL_CONFIG_BATTERY
     results: list[AttackResult] = []
 
     for cfg in test_configs:
         for attack_name, runner in ATTACK_RUNNERS:
             # Build fresh testbed for each attack run to ensure isolation
-            tb = build_testbed(cfg, n_devices=n_devices)
+            tb = build_testbed(cfg, n_devices=n_devices, suite=crypto_suite)
             res = runner(tb)
             results.append(res)
 

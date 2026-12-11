@@ -60,6 +60,7 @@ class Gateway:
     # Readings are delivered to the grid only when a batch is signed (when it is full, or on flush()).
     batch: list = field(default_factory=list)
     batch_seq: int = 0
+    kex_alg: str = pqc.KEM_ALG               # device<->gateway key exchange (crypto suite, A1)
 
     def __post_init__(self):
         self.cache = CertCache(self.config.cache_ttl_s)
@@ -157,7 +158,7 @@ class GatewayConnection:
             return self._reject("device id does not match certificate")
 
         # fresh ML-KEM key pair per handshake -> forward secrecy
-        self.kem = pqc.kem_keygen()
+        self.kem = pqc.kem_keygen(self.gw.kex_alg)
         server_nonce = os.urandom(32)
         sig = pqc.sign(hashlib.sha256(data + server_nonce + self.kem.public_key).digest(), self.gw.keypair)
         response = encode(MsgType.SERVER_HELLO, server_nonce, self.kem.public_key, self.gw.cert.to_bytes(), sig)

@@ -19,13 +19,15 @@ from .trust_store import TrustStore
 
 class DeviceClient:
     def __init__(self, device_id: str, keypair: pqc.SigKeyPair, cert: Certificate,
-                 intermediates: list[Certificate], trust: TrustStore, config: OptimizationConfig):
+                 intermediates: list[Certificate], trust: TrustStore, config: OptimizationConfig,
+                 kex_alg: str = pqc.KEM_ALG):
         self.device_id = device_id
         self.keypair = keypair
         self.cert = cert
         self.intermediates = intermediates      # CA certs between the device and the root
         self.trust = trust                      # what the device trusts (to check the gateway)
         self.config = config
+        self.kex_alg = kex_alg                  # key exchange used with the gateway (crypto suite, A1)
         self.cached_at_gateway = False          # set after a successful handshake when caching is on
         self.session_id: bytes | None = None
         self.key: bytes | None = None
@@ -54,9 +56,9 @@ class DeviceClient:
         if not pqc.verify(signed, gw_sig, gw_cert.public_key, gw_cert.sig_alg):
             raise ValueError("gateway signature invalid")
 
-        ciphertext, secret = pqc.encapsulate(kem_pk)                      # ML-KEM
+        ciphertext, secret = pqc.encapsulate(kem_pk, self.kex_alg)        # ML-KEM / X25519 / hybrid
         transcript_hash = hashlib.sha256(self.hello + data + ciphertext).digest()
-        proof = pqc.sign(transcript_hash, self.keypair)                   # ML-DSA: proves key ownership
+        proof = pqc.sign(transcript_hash, self.keypair)                   # proves key ownership (ML-DSA / ECDSA)
         self.key = symmetric.derive_session_key(secret, b"qsg-session" + transcript_hash)
         return encode(MsgType.CLIENT_FINISH, ciphertext, proof)
 

@@ -33,9 +33,11 @@ class AttackResult:
 
 def attack_fake_ca(testbed: Testbed) -> AttackResult:
     """Attacker creates a rogue Root/Intermediate CA and issues a certificate for an EV charger."""
-    rogue_root = CertificateAuthority.create_root("Rogue Fake Root CA")
+    suite = testbed.suite        # the attacker uses the SAME algorithms as the network under test,
+    #                              so the attack is rejected for the right reason, not an algorithm mismatch
+    rogue_root = CertificateAuthority.create_root("Rogue Fake Root CA", sig_alg=suite.sig)
     rogue_inter = rogue_root.create_intermediate("Rogue Intermediate CA")
-    attacker_kp = pqc.sig_keygen()
+    attacker_kp = pqc.sig_keygen(suite.sig)
     device_id = "EV_ROGUE_001"
     rogue_cert = rogue_inter.issue(device_id, attacker_kp.public_key)
 
@@ -47,6 +49,7 @@ def attack_fake_ca(testbed: Testbed) -> AttackResult:
         [rogue_inter.cert],
         testbed.devices[0].trust,
         testbed.gateway.config if isinstance(testbed.gateway, Gateway) else testbed.gateway.gateways[0].config,
+        kex_alg=suite.kex,
     )
 
     gw = testbed.gateway if isinstance(testbed.gateway, Gateway) else testbed.gateway
@@ -102,7 +105,7 @@ def attack_stolen_fingerprint(testbed: Testbed) -> AttackResult:
     run_session(legit_dev, gw, testbed.grid, [], "first")
 
     # Attacker crafts client hello with victim's device_id and stolen fingerprint
-    attacker_kp = pqc.sig_keygen()  # Attacker does NOT have victim's private key
+    attacker_kp = pqc.sig_keygen(testbed.suite.sig)  # Attacker does NOT have victim's private key
     nonce = os.urandom(32)
     stolen_fp = legit_dev.cert.fingerprint()
     hello = encode(MsgType.CLIENT_HELLO, legit_dev.device_id.encode(), nonce, bytes([CertMode.FINGERPRINT]), stolen_fp)
@@ -122,7 +125,7 @@ def attack_stolen_fingerprint(testbed: Testbed) -> AttackResult:
 
     # Gateway responded with SERVER_HELLO expecting valid ML-DSA signature on transcript
     _, (server_nonce, kem_pk, gw_cert_b, gw_sig) = decode(resp, MsgType.SERVER_HELLO)
-    ciphertext, secret = pqc.encapsulate(kem_pk)
+    ciphertext, secret = pqc.encapsulate(kem_pk, testbed.suite.kex)
     transcript_hash = hashlib.sha256(hello + resp + ciphertext).digest()
 
     # Attacker tries to forge the proof using their own wrong private key
