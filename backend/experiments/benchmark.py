@@ -23,13 +23,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from backend.attacks.suite import run_attack_suite, verify_security, export_attack_results_to_csv
+from backend.gateway.adaptive import LEVELS, AdaptiveGateway
 from backend.gateway.config import (
     ALL_CONFIGS,
+    ASSISTED_BATCH,
     BASELINE,
     CACHE_ONLY,
     CHAIN_ONLY,
     ASSISTED_ONLY,
     COMBINED,
+    COMBINED_BATCH,
     OptimizationConfig,
 )
 from backend.gateway.protocol import SessionRecord, run_session
@@ -59,6 +62,8 @@ BENCHMARK_CONFIGS = [
     OptimizationConfig(cache=True, chain_opt=False, gateway_assisted=True),  # Cache + Assisted (no chain)
     OptimizationConfig(cache=False, chain_opt=True, gateway_assisted=True),  # Chain + Assisted (no cache)
     COMBINED,                                                             # All combined
+    ASSISTED_BATCH,                                                       # Assisted + Batch signing
+    COMBINED_BATCH,                                                       # All combined + Batch signing
 ]
 
 
@@ -82,7 +87,8 @@ def run_single_config_benchmark(config: OptimizationConfig,
                                 preset: NetworkPreset | None = None,
                                 trials: int = 100,
                                 n_devices: int = 3,
-                                readings_count: int = 5) -> list[SessionRecord]:
+                                readings_count: int = 5,
+                                suite: str = "pqc") -> list[SessionRecord]:
     """Run `trials` repetitions for a specific configuration.
     
     Each trial tests a first connection followed by a repeat connection.
@@ -91,19 +97,53 @@ def run_single_config_benchmark(config: OptimizationConfig,
     
     for trial_idx in range(trials):
         # Build fresh testbed for the trial
-        tb = build_testbed(config, n_devices=n_devices)
+        tb = build_testbed(config, n_devices=n_devices, suite=suite)
         dev = tb.devices[trial_idx % n_devices]
         telemetry_readings = [generate_sample_telemetry(dev.device_id, i) for i in range(readings_count)]
 
         # Session 1: First connection
         link1 = EmulatedLink(preset=preset, seed=2 * trial_idx) if preset else None  # new loss pattern per trial
         rec1 = run_session(dev, tb.gateway, tb.grid, telemetry_readings, connection="first", link=link1)
+        if suite != "pqc":
+            rec1.config = f"{config.name} [{suite}]"
         records.append(rec1)
 
         # Session 2: Repeat connection
         link2 = EmulatedLink(preset=preset, seed=2 * trial_idx + 1) if preset else None
         rec2 = run_session(dev, tb.gateway, tb.grid, telemetry_readings, connection="repeat", link=link2)
+        if suite != "pqc":
+            rec2.config = f"{config.name} [{suite}]"
         records.append(rec2)
+
+    return records
+
+
+def run_adaptive_benchmark(preset: NetworkPreset,
+                           trials: int = 100,
+                           n_devices: int = 3,
+                           readings_count: int = 5,
+                           budget_s: float = 5.0) -> list[SessionRecord]:
+    """Run `trials` repetitions using AdaptiveGateway over `preset`."""
+    tb = build_testbed(LEVELS[0].config, n_devices=n_devices)
+    sample = generate_sample_telemetry(tb.devices[0].device_id, 0)
+    ctl = AdaptiveGateway(tb.gateway, tb.devices, tb.grid, budget_s=budget_s,
+                          readings=readings_count, reading_bytes=len(sample))
+    records: list[SessionRecord] = []
+    for trial_idx in range(trials):
+        dev = tb.devices[trial_idx % n_devices]
+        telemetry_readings = [generate_sample_telemetry(dev.device_id, i) for i in range(readings_count)]
+
+        link1 = EmulatedLink(preset=preset, seed=2 * trial_idx)
+        rec1 = run_session(dev, tb.gateway, tb.grid, telemetry_readings, connection="first", link=link1)
+        rec1.config = f"adaptive ({preset.name})"
+        records.append(rec1)
+        ctl.observe(link1)
+
+        link2 = EmulatedLink(preset=preset, seed=2 * trial_idx + 1)
+        rec2 = run_session(dev, tb.gateway, tb.grid, telemetry_readings, connection="repeat", link=link2)
+        rec2.config = f"adaptive ({preset.name})"
+        records.append(rec2)
+        ctl.observe(link2)
 
     return records
 
@@ -128,8 +168,15 @@ def run_full_benchmark(trials: int = 100,
         recs = run_single_config_benchmark(cfg, preset=None, trials=n_trials)
         all_records.extend(recs)
 
-    # 2. Run selected core configs (Baseline and Combined) across the 3 India network presets
-    network_configs = [BASELINE, COMBINED]
+    # 1b. Run classical and hybrid crypto baselines (Baseline and Combined) on Direct Link
+    for suite_name in ("classical", "hybrid"):
+        for cfg in (BASELINE, COMBINED):
+            print(f"  -> Benchmarking {cfg.name} [{suite_name}] (Direct Link)...")
+            recs = run_single_config_benchmark(cfg, preset=None, trials=n_trials, suite=suite_name)
+            all_records.extend(recs)
+
+    # 2. Run selected core configs (Baseline, Combined, Combined+Batch, Adaptive) across the 3 cited presets
+    network_configs = [BASELINE, COMBINED, COMBINED_BATCH]
     for preset in ALL_PRESETS:
         for cfg in network_configs:
             print(f"  -> Benchmarking {cfg.name} on [{preset.name}] link...")
@@ -138,6 +185,8 @@ def run_full_benchmark(trials: int = 100,
             for r in net_recs:
                 r.config = f"{cfg.name} ({preset.name})"
             all_records.extend(net_recs)
+        print(f"  -> Benchmarking adaptive on [{preset.name}] link...")
+        all_records.extend(run_adaptive_benchmark(preset, trials=n_trials))
 
     # Export raw records to CSV
     raw_csv_path = out_dir / "benchmark_runs.csv"
@@ -283,6 +332,8 @@ def _plot_ablation_study(summary: list[dict[str, Any]], output_path: Path) -> No
         ("chain+assisted", "Chain + Assisted"),
         ("cache+chain", "Cache + Chain"),
         ("cache+assisted", "Cache + Assisted"),
+        ("assisted+batch", "Assisted + Batch"),
+        ("cache+chain+assisted+batch", "Combined + Batch"),
         ("cache+chain+assisted", "All Combined"),
     ]
 
