@@ -235,6 +235,13 @@ button{font:inherit;color:inherit}
     <label class="sw"><div class="t"><b>Certificate caching</b><em>Returning devices send a 32-byte fingerprint, not ~5 KB of certificates</em></div><span class="tg"><input type="checkbox" id="opt_cache"><i></i></span></label>
     <label class="sw"><div class="t"><b>Chain-transmission optimization</b><em>Skip CA certificates the gateway already trusts</em></div><span class="tg"><input type="checkbox" id="opt_chain"><i></i></span></label>
     <label class="sw"><div class="t"><b>Gateway-assisted validation</b><em>Gateway verifies devices for the grid; no per-reading signatures</em></div><span class="tg"><input type="checkbox" id="opt_assisted"><i></i></span></label>
+    <label class="sw" id="sw_batch"><div class="t"><b>Batch signing</b><em>Gateway signs every 10 readings instead of each device signing each one (needs gateway-assisted validation)</em></div><span class="tg"><input type="checkbox" id="opt_batch"><i></i></span></label>
+    <label class="sw"><div class="t"><b>Adaptive security level</b><em>The gateway measures its link and picks the strongest level that fits the time budget</em></div><span class="tg"><input type="checkbox" id="opt_adaptive"><i></i></span></label>
+    <div id="adaptBox" style="display:none">
+      <div class="sub" style="margin:6px 0 2px">Time budget (p95 session): <b id="budN">5.0</b> s</div>
+      <input type="range" id="budget" min="1" max="15" step="0.5" value="5" style="width:100%">
+      <div class="sub" id="adaptInfo" style="margin-top:6px">Waiting for the gateway to measure its link…</div>
+    </div>
     <div class="pending" id="pending">Changes apply when you press Apply &amp; run.</div>
     <button class="apply" id="start">Apply &amp; run</button>
   </div>
@@ -360,8 +367,10 @@ const latChart = new Chart($("latChart"), {type: "line", data: {labels: [], data
   plugins: {legend: {display: false}, tooltip: {enabled: false}}, scales: {x: {display: false}, y: {display: false, beginAtZero: true}}}});
 const AXES = ["Bytes", "Handshake", "Network time", "Packets", "Wire bytes"];
 const KEYS = ["bytes", "handshake", "latency", "packets", "wire"];
-const NICE = {cache: "Cache", chain: "Chain opt.", assisted: "Assisted", "cache+chain+assisted": "All three"};
-const COL = {cache: "#bba2ff", chain: "#86b7ff", assisted: "#f4c35a", "cache+chain+assisted": "#c8f169"};
+const NICE = {cache: "Cache", chain: "Chain opt.", assisted: "Assisted", "cache+chain+assisted": "All three",
+  "assisted+batch": "Assisted + batch", "cache+chain+assisted+batch": "All + batch"};
+const COL = {cache: "#bba2ff", chain: "#86b7ff", assisted: "#f4c35a", "cache+chain+assisted": "#c8f169",
+  "assisted+batch": "#ff9f6e", "cache+chain+assisted+batch": "#7ee0b4"};
 const radar = new Chart($("radar"), {type: "radar", data: {labels: AXES, datasets: []},
   options: {maintainAspectRatio: false, animation: {duration: 400},
     plugins: {legend: {position: "right", labels: {boxWidth: 8, boxHeight: 8, usePointStyle: true, padding: 8, color: "#f2f5f3", font: {size: 11}}}},
@@ -376,7 +385,7 @@ function drawReference(ref) {
   if (!ref || !ref.baseline) { radar.data.datasets = []; radar.update(); drawImpactPlaceholder(S && S.running ? "measuring…" : "–"); $("refNote").textContent = S && S.running ? "measuring all configurations…" : "% saved vs baseline"; return; }
   $("refNote").textContent = "% saved vs baseline";
   const b = ref.baseline, cur = S ? S.config_name : "";
-  radar.data.datasets = Object.keys(ref).filter(k => k !== "baseline").map(k => {
+  radar.data.datasets = Object.keys(ref).filter(k => k !== "baseline" && (k in NICE || k === cur)).map(k => {
     const on = k === cur;
     return {label: NICE[k] || k, data: KEYS.map(x => saved(b[x], ref[k][x])), borderColor: COL[k] || "#fff",
       backgroundColor: on ? "rgba(200,241,105,.2)" : "transparent", borderWidth: on ? 2.4 : 1.1, pointRadius: on ? 2.5 : 0};
@@ -459,7 +468,22 @@ function setRunning(on) {
 setInterval(() => { if (!startedAt) return; const s = Math.floor((Date.now() - startedAt) / 1000);
   $("clock").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }, 500);
 function markDirty() { settingsDirty = true; $("pending").style.display = S && S.running ? "block" : "none"; }
-["opt_cache", "opt_chain", "opt_assisted"].forEach(id => $(id).addEventListener("change", markDirty));
+["opt_cache", "opt_chain", "opt_assisted", "opt_batch", "opt_adaptive"].forEach(id => $(id).addEventListener("change", () => { markDirty(); syncSwitches(); }));
+$("budget").oninput = e => { $("budN").textContent = (+e.target.value).toFixed(1); markDirty(); };
+/* E3: batch signing only works with gateway-assisted validation; adaptive mode picks the level itself */
+function syncSwitches() {
+  const ad = $("opt_adaptive").checked;
+  ["opt_cache", "opt_chain", "opt_assisted", "opt_batch"].forEach(id => { $(id).disabled = ad; $(id).closest(".sw").style.opacity = ad ? 0.45 : 1; });
+  if (!ad) { const ok = $("opt_assisted").checked; $("opt_batch").disabled = !ok; $("sw_batch").style.opacity = ok ? 1 : 0.45; }
+  $("adaptBox").style.display = ad ? "block" : "none";
+}
+function drawAdaptive(a) {
+  if (!a) return;
+  const l = a.link ? ` · measured link: ${a.link.rtt_ms.toFixed(0)} ms RTT, ${a.link.bandwidth_mbps.toFixed(1)} Mbps, ${a.link.loss_pct.toFixed(1)}% loss` : "";
+  const proof = a.proof === "device" ? "device signs every reading" : "gateway signs batches";
+  const exp = a.exposure_min ? `revoked-device exposure up to ${a.exposure_min} min` : "no revocation exposure";
+  $("adaptInfo").innerHTML = `<b>${a.level}</b> · ${proof} · ${exp}${l}`;
+}
 function applyState(st) {
   const hadDevices = S && S.devices.length;
   S = st;
@@ -470,7 +494,13 @@ function applyState(st) {
   document.querySelectorAll("#presets button").forEach(b => b.onclick = () => { selectedPreset = b.dataset.k; startRun(); });
   const p = st.preset;
   $("netinfo").textContent = `${p.bandwidth_mbps >= 1 ? p.bandwidth_mbps + " Mbps" : p.bandwidth_mbps * 1000 + " kbps"} · ${p.rtt_ms} ms RTT · ${p.loss_pct}% loss`;
-  if (!settingsDirty) { $("opt_cache").checked = st.settings.cache; $("opt_chain").checked = st.settings.chain_opt; $("opt_assisted").checked = st.settings.gateway_assisted; }
+  if (!settingsDirty) {
+    $("opt_cache").checked = st.settings.cache; $("opt_chain").checked = st.settings.chain_opt; $("opt_assisted").checked = st.settings.gateway_assisted;
+    $("opt_batch").checked = st.settings.batch_sign; $("opt_adaptive").checked = st.settings.adaptive;
+    $("budget").value = st.settings.budget_s; $("budN").textContent = (+st.settings.budget_s).toFixed(1);
+    syncSwitches();
+  }
+  drawAdaptive(st.adaptive);
   $("devices").value = st.settings.devices; $("devN").textContent = st.settings.devices;
   drawDevices(st.devices); Object.keys(gwSig).forEach(k => delete gwSig[k]); drawGateways(st.gateways);
   drawKpis(st.kpis); drawReference(st.reference); setRunning(st.running);
@@ -482,6 +512,7 @@ async function startRun() {
   latChart.data.labels = []; latChart.data.datasets[0].data = []; latChart.update("none");
   viaCount = {}; $("pAct").innerHTML = ""; settingsDirty = false; $("pending").style.display = "none";
   const body = {cache: $("opt_cache").checked, chain_opt: $("opt_chain").checked, gateway_assisted: $("opt_assisted").checked,
+    batch_sign: $("opt_batch").checked, adaptive: $("opt_adaptive").checked, budget_s: +$("budget").value,
     preset: selectedPreset, devices: +$("devices").value, readings: 1, speed: +$("speed").value};
   $("loading").style.display = "block";
   try { const r = await fetch("/api/start", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); applyState(await r.json()); }
@@ -544,6 +575,7 @@ function connect() {
     else if (ev.type === "reference") { S.reference = ev.reference; drawReference(ev.reference); pending.kpis = ev.kpis; }
     else if (ev.type === "session") {
       const r = ev.record;
+      if (ev.adaptive) drawAdaptive(ev.adaptive);
       viaCount[ev.via] = (viaCount[ev.via] || 0) + 1;
       flash(ev.device_id, !r.success ? "#ff7466" : r.cache_hit ? "#bba2ff" : "#7ee0b4", ev.via);
       pending.kpis = ev.kpis; pending.xray = ev; if (S) { S.gateways = ev.gateways; pending.gws = ev.gateways; }

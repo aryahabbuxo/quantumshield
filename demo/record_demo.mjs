@@ -19,9 +19,15 @@ const context = await browser.newContext({
 })
 const page = await context.newPage()
 
-// 1. Known starting state: simulation stopped, so pressing play starts a fresh run.
-try { await page.request.post(`${URL}/api/stop`) }
-catch (e) { console.warn('Could not reach the dashboard at', URL, '-', e.message) }
+// 1. Known starting state: all three optimizations OFF and the simulation stopped.
+// A fresh server starts with every switch ON, so without this the optimization scenes below would
+// turn them OFF while the captions say they are being turned on.
+try {
+  const cur = await (await page.request.get(`${URL}/api/state`)).json()
+  const body = { ...cur.settings, cache: false, chain_opt: false, gateway_assisted: false, batch_sign: false, adaptive: false }
+  await page.request.post(`${URL}/api/start`, { data: body })   // saves the settings (and starts a run)
+  await page.request.post(`${URL}/api/stop`)                      // settings are kept; play starts fresh
+} catch (e) { console.warn('Could not reach the dashboard at', URL, '-', e.message) }
 
 await page.goto(URL)
 await page.getByText('Live', { exact: true }).waitFor({ timeout: 30000 }).catch(() => console.warn('WARN: never saw "Live"'))
@@ -72,14 +78,16 @@ await step('xray', async () => {
 await wait(6)
 
 // ---- Scene 4: optimizations ----
-for (const [label, msg] of [
-  ['Certificate caching', 'Optimization 1: certificate caching. Returning devices send a fingerprint, not their certificates'],
-  ['Chain-transmission optimization', 'Optimization 2: skip CA certificates the gateway already trusts'],
-  ['Gateway-assisted validation', 'Optimization 3: gateway-assisted validation. All three combined'],
+for (const [label, id, msg] of [
+  ['Certificate caching', 'opt_cache', 'Optimization 1: certificate caching. Returning devices send a fingerprint, not their certificates'],
+  ['Chain-transmission optimization', 'opt_chain', 'Optimization 2: skip CA certificates the gateway already trusts'],
+  ['Gateway-assisted validation', 'opt_assisted', 'Optimization 3: gateway-assisted validation. All three combined'],
+  ['Batch signing', 'opt_batch', 'Batch signing: the gateway signs every 10 readings, so proof of origin costs a tenth as much'],
 ]) {
   await step(label, async () => {
     await caption(msg)
-    await click(page.getByText(label, { exact: true }))
+    // Only click if the switch is currently OFF, so a click can never turn an optimization off.
+    if (!(await page.locator(`#${id}`).isChecked())) await click(page.getByText(label, { exact: true }))
     await wait(1.5)
     await click(page.locator('#start'))
     await waitIdle()
@@ -99,6 +107,25 @@ for (const i of [1, 2, 0].filter((i) => i < count)) {
   })
   await wait(6)
 }
+
+// ---- Scene 5b: adaptive mode (E3) ----
+await step('adaptive', async () => {
+  await caption('Adaptive mode: the gateway measures its link and picks the strongest security level that fits a time budget')
+  if (!(await page.locator('#opt_adaptive').isChecked())) await click(page.getByText('Adaptive security level', { exact: true }))
+  await wait(1.5)
+  await click(page.locator('#start'))
+  await waitIdle()
+})
+await wait(8)
+await step('adaptive on 2G', async () => {
+  const last = (await presets.count()) - 1
+  await caption('Now the link degrades to rural 2G: watch the level change')
+  await click(presets.nth(last))
+  await waitIdle()
+})
+await wait(10)
+await step('back to 5G', async () => { await click(presets.nth(0)); await waitIdle() })
+await wait(4)
 
 // ---- Scene 6: gateway failover ----
 await step('crash', async () => { await caption('Gateway failure: crash the primary gateway'); await click(page.locator('#crash')) })
