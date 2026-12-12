@@ -16,6 +16,7 @@ import csv
 import statistics as st
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -25,7 +26,8 @@ from pydantic import BaseModel
 from backend.attacks.suite import ATTACK_RUNNERS
 from backend.crypto import pqc
 from backend.devices import build_fleet, run_fleet
-from backend.gateway.config import ALL_CONFIGS, OptimizationConfig
+from backend.gateway.adaptive import LEVELS, AdaptiveGateway
+from backend.gateway.config import ALL_CONFIGS, ASSISTED_BATCH, COMBINED_BATCH, OptimizationConfig
 from backend.gateway.testbed import build_testbed
 from backend.network import PRESETS, get_preset
 
@@ -46,6 +48,9 @@ class Settings(BaseModel):
     cache: bool = True
     chain_opt: bool = True
     gateway_assisted: bool = True
+    batch_sign: bool = False     # E3: gateway signs batches (only takes effect with gateway_assisted)
+    adaptive: bool = False       # E3: the gateway picks the security level itself (overrides the 4 switches)
+    budget_s: float = 5.0        # E3: p95 session time the adaptive gateway must stay within
     preset: str = "urban_5g"
     devices: int = 30
     readings: int = 1
@@ -58,6 +63,7 @@ class Sim:
         self.clients: set[WebSocket] = set()
         self.task: asyncio.Task | None = None
         self.fleet = None
+        self.ctl = None              # AdaptiveGateway while adaptive mode is on
         self.running = False
         self.reset_stats()
 
@@ -69,8 +75,11 @@ class Sim:
 
     @property
     def config(self) -> OptimizationConfig:
+        if self.ctl is not None:                 # adaptive mode: whatever level the gateway chose right now
+            return self.ctl.level.config
         s = self.settings
-        return OptimizationConfig(cache=s.cache, chain_opt=s.chain_opt, gateway_assisted=s.gateway_assisted)
+        return OptimizationConfig(cache=s.cache, chain_opt=s.chain_opt, gateway_assisted=s.gateway_assisted,
+                                  batch_sign=s.batch_sign)
 
     def kpis(self) -> dict:
         base = self.reference.get("baseline", {})
@@ -109,6 +118,18 @@ def gateway_status() -> list[dict]:
             for g in gws]
 
 
+def adaptive_info() -> dict | None:
+    """What the adaptive gateway currently believes and chose (None when adaptive mode is off)."""
+    c = sim.ctl
+    if c is None:
+        return None
+    e = c.estimator
+    return {"level": c.level.name, "proof": c.level.proof, "exposure_min": c.level.exposure_s / 60,
+            "budget_s": c.budget_s, "sessions": c.sessions,
+            "link": {"rtt_ms": e.rtt_s * 1000, "bandwidth_mbps": e.bandwidth_bps / 1e6, "loss_pct": e.loss_rate * 100}
+            if e.ready else None}
+
+
 def state() -> dict:
     s = sim.settings
     preset = get_preset(s.preset)
@@ -120,13 +141,15 @@ def state() -> dict:
                         for d in (sim.fleet.devices if sim.fleet else [])],
             "gateways": gateway_status() if sim.fleet else [],
             "algorithms": {"kem": pqc.KEM_ALG, "sig": pqc.SIG_ALG, "aead": "AES-256-GCM"},
-            "kpis": sim.kpis(), "reference": sim.reference}
+            "adaptive": adaptive_info(), "kpis": sim.kpis(), "reference": sim.reference}
 
 
 def _measure_all_configs(preset: str, readings: int) -> dict:
     """Same network, same workload, every configuration (steady state). Runs in a worker thread."""
     out = {}
-    for cfg in ALL_CONFIGS:
+    # the 5 fixed configs, the 2 batch-signing configs (C1) and the 4 levels the adaptive gateway chooses between
+    configs = {c.name: c for c in [*ALL_CONFIGS, ASSISTED_BATCH, COMBINED_BATCH, *(lv.config for lv in LEVELS)]}
+    for cfg in configs.values():
         fleet = build_fleet(5, cfg, preset, seed=99)
         recs = asyncio.run(run_fleet(fleet, rounds=4, readings_per_session=readings))
         steady = [r for r in recs if r.connection == "repeat" and r.success] or recs
@@ -159,6 +182,12 @@ async def run_live():
         if rec["success"] and rec["connection"] == "repeat":     # compare steady state with steady state
             sim.bytes.append(rec["total_bytes"])
             sim.latency.append(rec["network_ms"])
+        if sim.ctl is not None:                   # E3: feed the gateway what its link just did; it may change level
+            before = sim.ctl.level
+            sim.ctl.observe(SimpleNamespace(log=[SimpleNamespace(**m) for m in ev["messages"]]))
+            ev["adaptive"] = adaptive_info()
+            if sim.ctl.level != before:
+                loop.create_task(sim.broadcast({"type": "state", "state": state()}))
         gws = gateway_status()
         ev["via"] = next((g["name"] for g in gws if g["active"]), None)
         ev["kpis"] = sim.kpis()
@@ -174,7 +203,13 @@ async def restart():
     await stop()
     sim.reset_stats()
     s = sim.settings
-    sim.fleet = build_fleet(max(1, min(s.devices, 300)), sim.config, s.preset, n_gateways=2, seed=7)
+    sim.ctl = None
+    start_cfg = LEVELS[0].config if s.adaptive else sim.config         # adaptive starts at the most secure level
+    sim.fleet = build_fleet(max(1, min(s.devices, 300)), start_cfg, s.preset, n_gateways=2, seed=7)
+    if s.adaptive:
+        tb = sim.fleet.testbed
+        sim.ctl = AdaptiveGateway(tb.gateway, tb.devices, tb.grid, budget_s=max(0.5, min(s.budget_s, 60.0)),
+                                  readings=s.readings)
     sim.running = True
     await sim.broadcast({"type": "state", "state": state()})
     sim.task = asyncio.create_task(run_live())

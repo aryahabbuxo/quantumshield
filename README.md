@@ -18,6 +18,24 @@ python -c "import oqs; print(oqs.oqs_version())"   # first run compiles liboqs (
 python -m pytest -q                                 # all tests must pass
 ```
 
+## Run with Docker (no Python or compiler setup)
+
+Prerequisite: [Docker Desktop](https://www.docker.com/products/docker-desktop/), running.
+
+```bash
+git clone https://github.com/aryahabbuxo/quantumshield.git
+cd quantumshield
+docker compose up --build
+```
+
+- The first build compiles liboqs inside the image, which can take 30+ minutes. It happens once; later starts take seconds.
+- When you see `Uvicorn running on http://0.0.0.0:8000`, open **http://localhost:8000**.
+- Stop with `Ctrl+C`, or run `docker compose down` from another terminal.
+- Benchmark CSVs and charts are written to `./results` on your machine, so they survive restarts.
+- Run the tests in the container: `docker compose run --rm dashboard python -m pytest -q`
+- Rebuild after code changes with `docker compose up --build`.
+- Optional: `docker-compose.netem.yml` is a separate pair of containers used only for the tc netem validation (B3, see `docs/NETEM_VALIDATION.md`). It does not start the dashboard.
+
 ## Run
 
 | Command | What it does |
