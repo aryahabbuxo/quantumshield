@@ -19,8 +19,8 @@ emulator; burst loss, cell-level congestion, radio scheduling and handovers are 
 \item \emph{Certificate format.} The testbed uses a compact encoding with X.509's core fields. Real DER
 chains with the same keys are 2--7\% larger, so the byte results shift by at most that amount.
 \item \emph{Network parameters.} Presets are cited to TRAI drive tests, regulations, Opensignal and EDGE
-references; a few values were read in secondary reports quoting the original documents and should be
-confirmed in the originals. Rural~2G is a deliberate stress case.
+references, and every value was checked in the original document. They describe average conditions
+from crowdsourced and drive-test data, not a particular site. Rural~2G is a deliberate stress case.
 \item \emph{Adaptation granularity and policy.} The adaptive gateway adapts per site, not per device, and
 the order of security levels is an operator policy rather than a universal ranking. The first sessions
 after a sudden degradation can exceed the budget until the next re-evaluation.

@@ -53,6 +53,7 @@ TRAI_IDT_UPE_SEP2025 = "https://www.trai.gov.in/sites/default/files/2025-09/IDT_
 TRAI_IDT_RJ_NOV2025 = "http://www.trai.gov.in/sites/default/files/2025-12/IDT_Rajasthan_28112025.pdf"
 TRAI_IDT_ASSAM_APR2026 = "https://www.trai.gov.in/sites/default/files/2026-07/IDT_Assam_03072026.pdf"
 TRAI_IDT_NH148_MAY2026 = "https://www.trai.gov.in/sites/default/files/2026-06/IDT_24062026.pdf"
+TRAI_PR77_2026 = "https://trai.gov.in/sites/default/files/2026-06/PR_No.77of2026.pdf"
 OPENSIGNAL_IN_NOV2026 = "https://insights.opensignal.com/reports/2026/11/india/mobile-network-experience"
 OPENSIGNAL_IN_NOV2026_NEWS = ("https://www.communicationstoday.co.in/jio-tops-reliability-and-download-speeds-"
                               "airtel-leads-5g-availability-opensignal/")
@@ -79,12 +80,12 @@ BACKHAUL_FIBRE = NetworkConfig("Backhaul fibre", bandwidth_bps=1e9, rtt_s=0.002,
 PRESET_SOURCES: dict[str, dict[str, Source]] = {
     "urban_5g": {
         "bandwidth_bps": Source(
-            "measured", "secondary",
-            "Opensignal, India Mobile Network Experience Report, Nov 2026: 5G download speed "
-            "Airtel 176.4 Mbps, Jio 203.5 Mbps (numbers read in a news report quoting the report)",
+            "measured", "primary",
+            "Opensignal, India Mobile Network Experience Report, Nov 2026 (data Jul 01 - Sep 28, 2026): "
+            "5G download speed Jio 203.5 Mbps, Airtel 176.4 Mbps, Vi 141.5 Mbps",
             OPENSIGNAL_IN_NOV2026,
-            "Lower of the two operators (Airtel 176.4 Mbps). Quoted by: " + OPENSIGNAL_IN_NOV2026_NEWS
-            + ". Download figure; uplink is lower (see modelling notes)."),
+            "Second-placed operator (Airtel 176.4 Mbps), read in the original report. Also quoted by: "
+            + OPENSIGNAL_IN_NOV2026_NEWS + ". Download figure; uplink is lower (5G upload 13.6-16.5 Mbps)."),
         "rtt_s": Source(
             "measured", "primary",
             "TRAI Independent Drive Test reports, 50th-percentile latency 11.7-26.5 ms for Jio/Airtel/Vi "
@@ -112,12 +113,14 @@ PRESET_SOURCES: dict[str, dict[str, Source]] = {
     },
     "highway_4g": {
         "bandwidth_bps": Source(
-            "measured", "secondary",
-            "TRAI IDT on NH-148 Manoharpur-Dausa, May 2026: operators' declared typical download throughput "
-            "Jio 15 Mbps and Vi 15 Mbps; Ookla median India 4G download 18.93 Mbps (Q4 2023)",
-            TRAI_IDT_NH148_MAY2026,
-            "15 Mbps = the declared typical highway figure (read in a TelecomLead article that summarises the "
-            "TRAI report: " + TELECOMLEAD_NH148 + "). Ookla: " + OOKLA_IN_4G_2023),
+            "measured", "primary",
+            "TRAI Press Release 77/2026 (IDT on NH-148 Manoharpur-Dausa, May 2026), Annexure d(i): "
+            "'Typical Download throughput declared by TSP' RJIL 15.00 and VIL 15.00 Mbps (Airtel 1.14, BSNL 5.00); "
+            "measured averages on the route 3.99-247.01 Mbps",
+            TRAI_PR77_2026,
+            "15 Mbps = the declared typical figure of two of the four operators, read in TRAI's own press release. "
+            "The full IDT report (" + TRAI_IDT_NH148_MAY2026 + ") gives the measured averages but not the declared "
+            "figures. Ookla median India 4G download 18.93 Mbps (Q4 2023): " + OOKLA_IN_4G_2023),
         "rtt_s": Source(
             "measured", "primary",
             "TRAI IDT Assam, Apr 2026: 50th-percentile latency 48.5-58.8 ms for the four operators; "

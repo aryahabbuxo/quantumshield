@@ -20,9 +20,9 @@ Confidence: **primary** = number read in the original document, **secondary** = 
 
 ### Urban 5G
 
-- **Bandwidth = 176 Mbps** (measured, secondary). Opensignal, India Mobile Network Experience Report, Nov 2026: 5G download speed Airtel 176.4 Mbps, Jio 203.5 Mbps (numbers read in a news report quoting the report).
+- **Bandwidth = 176 Mbps** (measured, primary). Opensignal, India Mobile Network Experience Report, Nov 2026 (data Jul 01 - Sep 28, 2026): 5G download speed Jio 203.5 Mbps, Airtel 176.4 Mbps, Vi 141.5 Mbps.
   Source: <https://insights.opensignal.com/reports/2026/11/india/mobile-network-experience>
-  Note: Lower of the two operators (Airtel 176.4 Mbps). Quoted by: https://www.communicationstoday.co.in/jio-tops-reliability-and-download-speeds-airtel-leads-5g-availability-opensignal/. Download figure; uplink is lower (see modelling notes).
+  Note: Second-placed operator (Airtel 176.4 Mbps), read in the original report. Also quoted by: https://www.communicationstoday.co.in/jio-tops-reliability-and-download-speeds-airtel-leads-5g-availability-opensignal/. Download figure; uplink is lower (5G upload 13.6-16.5 Mbps).
 - **RTT = 20 ms** (measured, primary). TRAI Independent Drive Test reports, 50th-percentile latency 11.7-26.5 ms for Jio/Airtel/Vi (Gujarat-Rajasthan-Haryana Mar 2025: Jio 22.5, Vi 26.45; UP East Sep 2025: Jio 11.70, Airtel 15.55; Rajasthan Nov 2025: Airtel 22.44, Jio 23.46).
   Source: <https://trai.gov.in/sites/default/files/2025-03/Gujarat_Rajasthan_Haryana_05032025.pdf>
   Note: Also: https://www.trai.gov.in/sites/default/files/2025-09/IDT_UPEast_15092025.pdf and http://www.trai.gov.in/sites/default/files/2025-12/IDT_Rajasthan_28112025.pdf. Regulatory ceiling for 4G/5G latency is 75 ms (https://www.trai.gov.in/sites/default/files/2026-03/QPIR_03032026_0.pdf).
@@ -37,9 +37,9 @@ Confidence: **primary** = number read in the original document, **secondary** = 
 
 ### Highway 4G
 
-- **Bandwidth = 15 Mbps** (measured, secondary). TRAI IDT on NH-148 Manoharpur-Dausa, May 2026: operators' declared typical download throughput Jio 15 Mbps and Vi 15 Mbps; Ookla median India 4G download 18.93 Mbps (Q4 2023).
-  Source: <https://www.trai.gov.in/sites/default/files/2026-06/IDT_24062026.pdf>
-  Note: 15 Mbps = the declared typical highway figure (read in a TelecomLead article that summarises the TRAI report: https://telecomlead.com/4g-lte/trai-drive-test-reliance-jio-tops-mobile-network-performance-on-rajasthans-nh-148-airtel-delivers-strong-competition-126425). Ookla: https://statista.com/statistics/1496635/india-median-5g-and-4g-performance
+- **Bandwidth = 15 Mbps** (measured, primary). TRAI Press Release 77/2026 (IDT on NH-148 Manoharpur-Dausa, May 2026), Annexure d(i): 'Typical Download throughput declared by TSP' RJIL 15.00 and VIL 15.00 Mbps (Airtel 1.14, BSNL 5.00); measured averages on the route 3.99-247.01 Mbps.
+  Source: <https://trai.gov.in/sites/default/files/2026-06/PR_No.77of2026.pdf>
+  Note: 15 Mbps = the declared typical figure of two of the four operators, read in TRAI's own press release. The full IDT report (https://www.trai.gov.in/sites/default/files/2026-06/IDT_24062026.pdf) gives the measured averages but not the declared figures. Ookla median India 4G download 18.93 Mbps (Q4 2023): https://statista.com/statistics/1496635/india-median-5g-and-4g-performance
 - **RTT = 60 ms** (measured, primary). TRAI IDT Assam, Apr 2026: 50th-percentile latency 48.5-58.8 ms for the four operators; Gujarat-Rajasthan-Haryana Mar 2025: BSNL 54 ms.
   Source: <https://www.trai.gov.in/sites/default/files/2026-07/IDT_Assam_03072026.pdf>
   Note: Rounded up to 60 ms. Regulatory ceiling for 4G/5G latency: 75 ms (https://www.trai.gov.in/sites/default/files/2026-03/QPIR_03032026_0.pdf). Also: https://trai.gov.in/sites/default/files/2025-03/Gujarat_Rajasthan_Haryana_05032025.pdf
