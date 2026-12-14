@@ -71,8 +71,15 @@ direct link) gives handshakes of 1,004\B{} for X25519/ECDSA P-256, 25,060\B{} fo
 and 25,124\B{} for the hybrid X25519+ML-KEM-768 key exchange with ML-DSA-65. Post-quantum security
 therefore multiplies handshake size by 25$\times$, whereas making the key exchange hybrid adds only
 64\B{} (0.26\%) on top: the cost is authentication, not key exchange. Computation is not the
-bottleneck: the post-quantum handshake costs 1.28\,ms on the device and 0.62\,ms on the gateway
-(classical: 0.97\,ms and 0.68\,ms), negligible next to network time on every preset.
+bottleneck on a desktop-class CPU: on our x86-64 testbed the post-quantum handshake costs 1.28\,ms on the
+device side and 0.62\,ms on the gateway (classical: 0.97\,ms and 0.68\,ms). Real field devices are slower.
+Using published per-operation timings for the ARM Cortex-M0+ (RP2040, 125\,MHz, reference C:
+ML-KEM-768 encapsulation 18.6\,ms, ML-DSA-65 signing 257\,ms and verification 72\,ms~\cite{chhetri2026}),
+the device-side operations of our protocol would take about 0.42\,s per session in gateway-assisted mode
+(two verifications, one encapsulation, one signature) and about 1.7\,s in end-to-end mode, where each of
+the five readings carries its own signature. On such hardware computation is comparable to network time
+on 5G and 4G, and gateway-assisted validation also removes roughly 1.3\,s of device computation per
+session. These device-side figures are estimates from cited operation costs, not measurements.
 
 \textbf{Parameter sets.} Across all nine ML-KEM/ML-DSA combinations, baseline handshakes range from
 17,988\B{} (512/44) to 34,431\B{} (1024/87). The signature parameter dominates: moving from ML-DSA-44 to
@@ -145,7 +152,9 @@ optimizations matter most.
 
 \begin{table}[t]
 \centering
-\caption{Repeat-session time on each network (100 trials; 5 readings)}
+\caption{Repeat-session time on each network (100 trials; 5 readings). Adaptive rows include the
+sessions before the first re-evaluation, which run at L0; on Rural~2G the 95 sessions after it have a
+p95 of 4.63\,s, within the 5\,s budget.}
 \label{tab:networks}
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{llrrrr}
@@ -315,7 +324,7 @@ on fast links where they cost little time.
 \label{tab:adaptive}
 \begin{tabular}{lrrrrrr}
 \toprule
-Strategy & Within budget & 2G p95 (s) & Bytes/session & Device-signed & Any proof of origin & Revocation exposure (min) \\
+Strategy & Within budget & 2G p95 (s) & Bytes/session & Device-signed & Any proof of origin & Cache exposure (min)$^{\dagger}$ \\
 \midrule
 Baseline (no optimization) & 66.7\% & 8.53 & 70,106 & 100\% & 100\% & 0 \\
 All three optimizations & 98.3\% & 4.79 & 15,623 & 0\% & 0\% & 60 \\
@@ -326,6 +335,8 @@ Fixed L3 & 98.8\% & 4.86 & 17,137 & 0\% & 100\% & 60 \\
 \textbf{Adaptive} & \textbf{98.8\%} & \textbf{4.86} & 45,320 & \textbf{66.7\%} & \textbf{100\%} & \textbf{20} \\
 \bottomrule
 \end{tabular}
+\\[2pt]{\footnotesize $^{\dagger}$Revocation exposure added by certificate caching (the cache TTL). The
+status-check delay of Table~\ref{tab:cache} applies equally to every strategy and is not included.}
 \end{table*}
 
 \textbf{Changing conditions.} Fig.~\ref{fig:adaptive} shows a highway site whose coverage falls back to

@@ -2,7 +2,8 @@
 \subsection{Testbed}
 QuantumShield Grid is implemented in Python~3.12. Post-quantum primitives come from liboqs~0.16 through
 liboqs-python~\cite{liboqs}, classical primitives and AES-GCM/HKDF from the \texttt{cryptography} library,
-and concurrent fleets run on \texttt{asyncio}. The repository contains 287 automated tests covering
+and concurrent fleets run on \texttt{asyncio}. All timings are taken on an x86-64 machine; device and gateway share the
+same CPU, so computation times describe the protocol's relative cost, not embedded hardware. The repository contains 287 automated tests covering
 cryptographic correctness, every optimization, failover, batch signing, the adaptive controller, the
 network model, the netem harness and every attack in every configuration. A FastAPI dashboard
 visualizes a live fleet over Bengaluru for demonstration but is not used for measurement.
