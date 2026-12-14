@@ -40,7 +40,7 @@ docker compose up --build
 
 | Command | What it does |
 |---|---|
-| `python -m backend.experiments.benchmark` | Full benchmark: 100 trials x 8 configs, 3 networks, 88 attacks; CSVs + charts in `results/` |
+| `python -m backend.experiments.benchmark` | Full benchmark: 100 trials x 10 configs, 3 networks, 110 attack runs (104 applicable, all blocked; 6 N/A by design); CSVs + charts in `results/` |
 | `python scale_test.py` | 1 to 1,000 devices, real handshakes, every network (`--counts 1 10 100` for a quick run) |
 | `python cache_tradeoff.py` | Cache lifetime vs revocation exposure |
 | `python readings_sweep.py` | Savings vs readings per session |

@@ -212,7 +212,11 @@ def run_full_benchmark(trials: int = 100,
     print("[*] Running security verification attack suite across configurations...")
     attack_results = run_attack_suite(configs=BENCHMARK_CONFIGS, n_devices=2)
     audit = verify_security(attack_results)
-    print(f"[+] Security check: {audit['blocked_attacks']}/{audit['total_attacks']} attacks blocked ({audit['block_rate_pct']}%)")
+    n_na = sum(1 for r in attack_results if r.rejection_reason.startswith("N/A"))
+    n_app = audit['total_attacks'] - n_na
+    n_blk = audit['blocked_attacks'] - n_na
+    print(f"[+] Security check: {n_blk}/{n_app} applicable attacks blocked, {n_na} N/A by design "
+          f"({audit['total_attacks']} runs)")
     attacks_csv_path = out_dir / "attack_results.csv"
     export_attack_results_to_csv(attack_results, attacks_csv_path)
     print(f"[+] Attack results exported to: {attacks_csv_path}")
