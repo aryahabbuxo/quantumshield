@@ -307,7 +307,7 @@ _bench_lock = threading.Lock()
 
 @app.post("/api/experiments/run")
 async def run_experiments():
-    """Re-run D's full benchmark (100 trials x 8 configs + 3 networks + 88 attacks) in the background."""
+    """Re-run D's full benchmark (100 trials x 10 configs + 3 networks + 110 attack runs) in the background."""
     if not _bench_lock.acquire(blocking=False):
         return {"status": "already running"}
     loop = asyncio.get_running_loop()
