@@ -11,6 +11,18 @@ const SLOW = Number(process.env.SLOW || 1)
 const OUT = path.resolve('out')
 const wait = (s) => new Promise((r) => setTimeout(r, s * 1000 * SLOW))
 
+// The Experiment Lab scene shows the benchmark charts, which are not stored in Git. On a fresh clone
+// results/ is empty, so stop with instructions instead of recording an empty scene.
+try {
+  const res = await (await fetch(`${URL}/api/results`)).json()
+  if (!res.charts?.length || !res.summary?.length) {
+    console.error('\nNo benchmark results found, so the Experiment Lab scene would be empty.\n' +
+      'Generate them once, then record again:\n' +
+      '  docker compose run --rm dashboard python -m backend.experiments.benchmark\n')
+    process.exit(1)
+  }
+} catch (e) { console.warn('Could not check benchmark results at', URL, '-', e.message) }
+
 fs.mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch({ headless: !HEADED })
 const context = await browser.newContext({

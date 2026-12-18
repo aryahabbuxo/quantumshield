@@ -36,6 +36,15 @@ docker compose up --build
 - Rebuild after code changes with `docker compose up --build`.
 - Optional: `docker-compose.netem.yml` is a separate pair of containers used only for the tc netem validation (B3, see `docs/NETEM_VALIDATION.md`). It does not start the dashboard.
 
+### Record the demo video (backup recording)
+
+The Experiment Lab scene shows benchmark charts, and those are not stored in Git, so a fresh clone must generate them once.
+
+1. Start the dashboard and leave it running: `docker compose up --build`
+2. In a second terminal, once: `docker compose run --rm dashboard python -m backend.experiments.benchmark` (fills `./results`; takes a while)
+3. In a third terminal: `cd demo`, then `npm run setup` (once), then `npm run record`
+4. The video is saved in `demo/out/` (a `.webm` file, about 4 minutes). Do not set `HEADED=1` unless you want to watch it; a window smaller than 1440x810 leaves grey areas in the video.
+
 ## Run
 
 | Command | What it does |
